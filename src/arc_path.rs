@@ -28,7 +28,8 @@ pub struct PathFrame {
 /// Cubic-spline path `X(s)` through ordered frames.
 ///
 /// [`ArcPath::geometry`] returns the point, tangent and curvature of the
-/// path at any `s`, and [`pafi_profile`] and [`zero_temperature_barrier`]
+/// path at any `s`. The PAFI estimators of rgflux
+/// (`rgflux::pafi::cartesian::pafi_profile` and `zero_temperature_barrier`)
 /// take the path and the values of `s` to sample.
 ///
 /// Every coordinate is the not-a-knot cubic spline of the frames over
@@ -44,8 +45,8 @@ pub struct ArcPath {
 }
 
 /// Position and the first three parameter derivatives of a path, from
-/// [`ArcPath::geometry`]. [`average_hyperplane`] takes one of these as the
-/// plane it samples.
+/// [`ArcPath::geometry`]. `rgflux::pafi::cartesian::average_hyperplane`
+/// takes one of these as the plane it samples.
 #[derive(Clone, Debug)]
 pub struct PathGeometry {
     /// `X(s)`.
@@ -69,7 +70,7 @@ impl ArcPath {
     /// The parameter is the caller's: chord lengths, as
     /// [`ArcPath::from_positions`] takes, or any strictly increasing scale
     /// such as the normalized distance from the first frame. `dF/ds` and the
-    /// arcs passed to [`pafi_profile`] are in that parameter.
+    /// arcs passed to the rgflux PAFI profile are in that parameter.
     ///
     /// Returns [`SaddleError::Invalid`] for fewer than two frames, for a
     /// parameter that does not strictly increase or is not finite, for
@@ -183,8 +184,8 @@ impl ArcPath {
         (knots[0], knots[knots.len() - 1])
     }
 
-    /// Parameter of every frame, in order. Passed to [`pafi_profile`] it
-    /// samples one hyperplane through each frame.
+    /// Parameter of every frame, in order. Passed to the rgflux PAFI
+    /// profile it samples one hyperplane through each frame.
     pub fn arcs(&self) -> Vec<f64> {
         self.spline.knots().to_vec()
     }
