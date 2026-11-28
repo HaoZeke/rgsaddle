@@ -83,7 +83,7 @@ rug = { version = "1.27", optional = true }
 # public Builder types use the Cap'n Proto 0.20 runtime.
 capnp = { version = "0.20", optional = true }
 libloading = { version = "0.8.9", optional = true }
-rgpot-core = { version = "=3.7.0", git = "https://github.com/OmniPotentRPC/rgpot", rev = "97ebba0b062128b7dc4637501c4b70ed4944ae9d", features = ["profile"], optional = true }
+rgpot-core = { version = "=3.7.0", features = ["profile"], optional = true }
 
 [package.metadata.rgsaddle-lammps]
 lammpc-git = "https://github.com/OmniPotentRPC/lammpc"

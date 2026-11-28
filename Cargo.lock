@@ -1892,7 +1892,8 @@ dependencies = [
 [[package]]
 name = "rgpot-core"
 version = "3.7.0"
-source = "git+https://github.com/OmniPotentRPC/rgpot?rev=97ebba0b062128b7dc4637501c4b70ed4944ae9d#97ebba0b062128b7dc4637501c4b70ed4944ae9d"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f5c7c92c678ce301a4ae58e884ae5494b3620c5f66ab0d206591467f2dddbe6f"
 dependencies = [
  "capnp",
  "capnpc",
