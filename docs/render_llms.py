@@ -33,14 +33,6 @@ SECTIONS: list[tuple[str, list[tuple[str, str]]]] = [
             ("tutorials/dimer.org", "Dimer and Lanczos minimum-mode searches"),
             ("tutorials/sella.org", "Order-1 saddle optimization with Sella's P-RFO trust step"),
             ("tutorials/quickstart.org", "Intrinsic reaction coordinate (IRC) forward and reverse branches"),
-            (
-                "tutorials/pafi.org",
-                "PAFI free-energy profile and rate on an analytic surface, in Rust and Python",
-            ),
-            (
-                "tutorials/oh-tst.org",
-                "OH-TST from a dimer seed through the optimal plane, transmission, and a rate, in Rust and Python",
-            ),
         ],
     ),
     (
@@ -60,30 +52,8 @@ SECTIONS: list[tuple[str, list[tuple[str, str]]]] = [
             ("howto/solid-dimer.org", "Variable-cell solid-state dimer on atoms and strain"),
             ("howto/ssneb.org", "Generalized solid-state NEB on the joint atom-strain chart"),
             ("howto/strain-rate.org", "Elastic dipoles, multipoles, FMM fields, and strain response of a hop"),
-            ("howto/defect-pair-rates.org", "Defect-pair hop rates, PAFI free energy, Bennett-Chandler kappa, and pair networks"),
             ("howto/npt-lattice.org", "Isotropic NPT lattice sampling with blocking standard errors"),
-            (
-                "howto/pafi.org",
-                "Projected average force integration: a free-energy profile along a path at finite temperature",
-            ),
-            ("howto/oh-tst.org", "Optimal hyperplanar transition state theory (OH-TST) and reversible work"),
             ("howto/lammps-hyperplane.org", "Plane-constrained BAOAB sampling with LAMMPS through lammpc"),
-            (
-                "howto/rgpot.org",
-                "Wrap an rgpot potential as a PointSurface and run relaxation, a dimer search, and PAFI",
-            ),
-            (
-                "howto/pafi-ohtst-restarting.org",
-                "Continue a PAFI error target, or extend an OH-TST plane sample from the last configuration",
-            ),
-            (
-                "howto/pafi-ohtst-parallel-sampling.org",
-                "PAFI samples its planes together; each OH-TST call keeps one sequential chain",
-            ),
-            (
-                "howto/pafi-ohtst-checking-convergence.org",
-                "Read PAFI effective-sample diagnostics and OH-TST quadrature node counts",
-            ),
             ("howto/sparse-hessian.org", "Direct Curtis-Powell-Reid sparse Hessian recovery by distance-2 colouring"),
             ("howto/sella.org", "P-RFO, restricted P-RFO, Index1Session, Sella sessions, internal coordinates, cell charts, and SAMD"),
             ("howto/irc.org", "Intrinsic reaction coordinate (IRC) integration with SellaSphere, GS2, and Morokuma steps"),
@@ -110,18 +80,10 @@ SECTIONS: list[tuple[str, list[tuple[str, str]]]] = [
         "Explanation and reference",
         [
             ("explanation/mep.org", "Mass-weighted intrinsic reaction coordinates and unweighted minimum energy paths"),
-            (
-                "explanation/ohtst-pafi-exact.org",
-                "Deterministic integrals used to check sampled PAFI and OH-TST estimates",
-            ),
             ("explanation/one-stencil.org", "Householder reflection shared by climbing-image NEB and minimum-mode searches"),
             ("explanation/hyperplane-methods.org", "PAFI, OH-TST, and constrained-ensemble samplers on one geometric footing"),
             ("explanation/symmetry-regions.org", "Crystal symmetry operations, path multiplicity, and hard Voronoi regions"),
             ("explanation/trics.org", "Translation-rotation internal coordinates, stability diagnostic maze, and segment splicing"),
-            (
-                "explanation/pafi-ohtst.org",
-                "Transition state theory shared by PAFI, OH-TST, and harmonic TST",
-            ),
             (
                 "explanation/elastic-dipole.org",
                 "Finite-cell elastic dipole correction for periodic images, and the benchmark row labels",
@@ -130,11 +92,6 @@ SECTIONS: list[tuple[str, list[tuple[str, str]]]] = [
             ("reference/lammps-hyperplane.org", "LAMMPS hyperplane sampler contract and C ABI hooks"),
             ("reference/bibliography.org", "Literature bibliography"),
             ("reference/c-symbols.org", "Complete C ABI symbol index for include/rgsaddle.h"),
-            (
-                "reference/pafi.org",
-                "Public PAFI configuration, result types, and the functions that connect them",
-            ),
-            ("reference/ohtst.org", "Public OH-TST configuration and result types"),
             (
                 "explanation/cyclic-block.org",
                 "Rotation fallback, singular criterion, symmetric part, and residual norm of the cyclic block factor",

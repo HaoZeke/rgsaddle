@@ -66,8 +66,6 @@ while report.status != BandStatus::Converged {
    tutorials/dimer
    tutorials/sella
    tutorials/quickstart
-   tutorials/pafi
-   tutorials/oh-tst
    howto/band
    howto/autoneb
    howto/line-neb
@@ -80,15 +78,8 @@ while report.status != BandStatus::Converged {
    howto/solid-dimer
    howto/ssneb
    howto/strain-rate
-   howto/defect-pair-rates
    howto/npt-lattice
-   howto/pafi
-   howto/oh-tst
    howto/lammps-hyperplane
-   howto/rgpot
-   howto/pafi-ohtst-restarting
-   howto/pafi-ohtst-parallel-sampling
-   howto/pafi-ohtst-checking-convergence
    howto/lineb
    howto/sparse-hessian
    howto/sella
@@ -103,20 +94,16 @@ while report.status != BandStatus::Converged {
    howto/stencil
    howto/formal
    explanation/mep
-   explanation/ohtst-pafi-exact
    explanation/trics
    explanation/one-stencil
    explanation/hyperplane-methods
    explanation/symmetry-regions
-   explanation/pafi-ohtst
    explanation/elastic-dipole
    explanation/cyclic-block
    reference/architecture
    reference/lammps-hyperplane
    reference/bibliography
    reference/c-symbols
-   reference/pafi
-   reference/ohtst
    reference/block-cyclic
    contributing/index
    changelog

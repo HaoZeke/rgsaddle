@@ -3,7 +3,8 @@
 
 * Build the optional stack
 
-Enable the =lammps= feature. It also enables =ohtst=. Default builds do not
+Enable the =lammps= feature. It also enables =ohtst=, the hyperplane
+thermodynamic integration and its C entry points. Default builds do not
 compile rgpot or load LAMMPS.
 
 The supported native stack is:
@@ -52,27 +53,18 @@ let mut sampler = LammpsHyperplaneSampler::new(
 The interaction model remains inside the rgpot configuration. The sampler
 does not name a pair style, element, or crystal.
 
-* Run PAFI or OH-TST
+* Sample a plane
 
-Use =average_hyperplane_with_sampler= for PAFI and
-=sample_plane_with_sampler= for one OH-TST plane. Both use the same
-=HyperplaneSampler= contract.
+=LammpsHyperplaneSampler= implements =HyperplaneSampler=: =sample_hyperplane=
+takes a =Hyperplane= and a =HyperplaneSampleBudget= and returns the
+=HyperplaneEnsemble= of records. The PAFI and OH-TST estimators that consume
+those records are in rgflux (https://omnipotentrpc.github.io/rgflux/), whose
+=pafi::cartesian::average_hyperplane_with_sampler= and
+=ohtst::sample_plane_with_sampler= take this sampler.
 
-#+begin_src rust
-let plane_sample = sample_plane_with_sampler(
-    &mut sampler,
-    &plane,
-    &LangevinConfig::default()
-        .with_thermal(0.02585)
-        .with_burn_in(500)
-        .with_stride(5)
-        .with_records(2_000),
-)?;
-#+end_src
-
-The configured burn-in is only a minimum floor. The estimator applies
-=equilibrate= to the returned constraint-force series, selects the retained
-tail, and rejects split-half drift. The backend adds no hidden burn-in.
+The budget's warm-up is only a minimum floor. The estimators apply their
+equilibration test to the returned constraint-force series. The backend adds
+no hidden burn-in.
 
 lammpc advances one projected BAOAB step at a time. Each step projects the
 force and velocity, restores the position to the plane after each drift,
@@ -87,7 +79,7 @@ used.
 Mass-weighted sampling returns \(q=M^{1/2}x\), its tangent force, and its
 removed velocity. Cartesian sampling leaves the vectors Cartesian and uses
 the mass metric for projection. PAFI and OH-TST statistics are computed by
-rgsaddle after lammpc returns the records.
+rgflux after lammpc returns the records.
 
 Each record exposes two thermostat metadata observables:
 =lammps.thermostat= and =lammps.effective_degrees_of_freedom=. The thermostat
