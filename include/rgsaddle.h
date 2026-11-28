@@ -326,7 +326,8 @@ void rgsaddle_hyperplane_sampler_free(RgsaddleHyperplaneSampler *);
  * Integrate V_full - V_harmonic over lambda on a fixed hyperplane.
  * point and normal each hold dimension doubles. config is read and result
  * is written during the call; sampler must remain live. Added in ABI minor
- * 42; stamp config->version with rgsaddle_abi_stamp. Returns
+ * 42; stamp config->version with rgsaddle_abi_stamp. A config stamped
+ * with an older minor of the same major is accepted. Returns
  * RGSADDLE_INVALID_PARAMETER in a library built without the ohtst Cargo
  * feature.
  */

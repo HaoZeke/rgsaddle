@@ -269,9 +269,9 @@ pub unsafe extern "C" fn rgsaddle_hyperplane_thermodynamic_integration(
     let normal = unsafe { slice::from_raw_parts(normal, dimension) };
     // SAFETY: checked non-null above.
     let config = unsafe { &*config };
-    if config.version.major != crate::capi::RGSADDLE_ABI_MAJOR
-        || config.version.minor < crate::capi::RGSADDLE_ABI_MINOR
-    {
+    // Compatibility is the major; the minor a caller stamps is informational,
+    // so a config from an older minor of the same major is accepted.
+    if config.version.major != crate::capi::RGSADDLE_ABI_MAJOR {
         return RGSADDLE_ABI_MISMATCH;
     }
     if config.nodes <= 0
@@ -505,10 +505,15 @@ mod tests {
     }
 
     #[test]
-    fn hyperplane_ti_rejects_a_stale_minor() {
+    fn hyperplane_ti_accepts_an_older_minor_and_rejects_another_major() {
         let mut config = ti_config(100, 4);
         config.version.minor = crate::capi::RGSADDLE_ABI_MINOR - 1;
-        assert_eq!(
+        assert_ne!(
+            integration_status(sample, &config),
+            crate::capi::RGSADDLE_ABI_MISMATCH
+        );
+        config.version.minor = 42;
+        assert_ne!(
             integration_status(sample, &config),
             crate::capi::RGSADDLE_ABI_MISMATCH
         );
