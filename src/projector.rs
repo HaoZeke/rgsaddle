@@ -221,6 +221,20 @@ pub struct HyperplaneEnsemble {
     /// Accepted fraction for a Metropolized engine, otherwise one.
     pub acceptance: f64,
 }
+impl HyperplaneEnsemble {
+    /// Records with the engine evaluations spent and the acceptance ratio.
+    pub fn new(
+        observations: Vec<HyperplaneObservation>,
+        evaluations: usize,
+        acceptance: f64,
+    ) -> Self {
+        Self {
+            observations,
+            evaluations,
+            acceptance,
+        }
+    }
+}
 
 /// External or analytic engine that samples a constrained ensemble.
 ///
@@ -672,7 +686,9 @@ fn check_plane(point: &Array1<f64>, normal: &Array1<f64>) -> Result<(), SaddleEr
     Ok(())
 }
 
-pub(crate) fn orthonormal_rows(rows: ArrayView2<f64>, n: usize) -> Vec<Array1<f64>> {
+/// Orthonormal basis of the span of `rows`, each of length `n`, by
+/// modified Gram--Schmidt. Rows that are dependent on earlier ones are dropped.
+pub fn orthonormal_rows(rows: ArrayView2<f64>, n: usize) -> Vec<Array1<f64>> {
     let mut basis: Vec<Array1<f64>> = Vec::with_capacity(rows.nrows());
     for row in rows.rows() {
         if row.len() != n {
@@ -740,6 +756,32 @@ impl TangentProjector for UnitNormal<'_> {
             .and(self.axis)
             .for_each(|value, &axis| *value -= axis * parallel);
     }
+}
+
+/// The mass for flux along the Cartesian direction `normal`, normalized
+/// here: `1 / Σ nᵢ²/mᵢ` with one mass per coordinate.
+pub fn flux_mass(normal: ArrayView1<f64>, masses: ArrayView1<f64>) -> Result<f64, SaddleError> {
+    if normal.len() != masses.len() || normal.is_empty() {
+        return Err(SaddleError::Shape(
+            "a normal and its masses differ in length".into(),
+        ));
+    }
+    if !masses.iter().all(|m| m.is_finite() && *m > 0.0) {
+        return Err(SaddleError::Invalid(
+            "masses must be finite and positive".into(),
+        ));
+    }
+    let norm2 = normal.dot(&normal);
+    if !(norm2.is_finite() && norm2 > 0.0) {
+        return Err(SaddleError::Invalid("the normal vanishes".into()));
+    }
+    let inverse: f64 = normal
+        .iter()
+        .zip(masses.iter())
+        .map(|(n, m)| n * n / m)
+        .sum::<f64>()
+        / norm2;
+    Ok(1.0 / inverse)
 }
 
 #[cfg(test)]

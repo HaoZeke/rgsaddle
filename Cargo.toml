@@ -102,26 +102,6 @@ sha2 = "0.10"
 # =1.4.2, which cannot share cc 1.x with the other build dependencies.
 rgpot-pair = { version = "=3.6.0", git = "https://github.com/OmniPotentRPC/rgpot", rev = "20c58fe5a2859cd0a79a3e06d64d567f96d0ccbe" }
 
-[[example]]
-name = "ohtst_skewed_well"
-required-features = ["ohtst"]
-
-[[example]]
-name = "ohtst_tutorial"
-required-features = ["ohtst"]
-
-[[example]]
-name = "howto_restart"
-required-features = ["ohtst"]
-
-[[example]]
-name = "howto_parallel"
-required-features = ["ohtst"]
-
-[[example]]
-name = "howto_convergence"
-required-features = ["ohtst"]
-
 [[test]]
 name = "lineb"
 required-features = ["lineb-oracle"]

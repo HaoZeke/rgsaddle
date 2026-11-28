@@ -24,6 +24,33 @@ pub struct EquilibrationReport {
     pub drift_passed: bool,
 }
 
+impl EquilibrationReport {
+    /// Report from its parts, for a sampler that runs its own stationarity
+    /// test. The arguments are the fields in declaration order.
+    #[allow(clippy::too_many_arguments)]
+    pub fn new(
+        discard: usize,
+        equilibration_steps: usize,
+        tau: f64,
+        n_eff: f64,
+        split_half_drift: f64,
+        split_half_error: f64,
+        sigma_multiple: f64,
+        drift_passed: bool,
+    ) -> Self {
+        Self {
+            discard,
+            equilibration_steps,
+            tau,
+            n_eff,
+            split_half_drift,
+            split_half_error,
+            sigma_multiple,
+            drift_passed,
+        }
+    }
+}
+
 /// Equal-width batch layout for `len` records.
 ///
 /// The width is at least `len / blocks` and at least `min_width`. The
@@ -32,7 +59,7 @@ pub struct EquilibrationReport {
 /// two blocks fit. Ceiling the width instead (`div_ceil`) turns an odd tail
 /// at two blocks into a single block: 15 records become width 8, and only
 /// one block fits.
-pub(crate) fn batch_blocks(len: usize, blocks: usize, min_width: usize) -> Option<(usize, usize)> {
+pub fn batch_blocks(len: usize, blocks: usize, min_width: usize) -> Option<(usize, usize)> {
     if blocks < 2 || len < 2 {
         return None;
     }
@@ -61,7 +88,7 @@ pub(crate) fn batch_blocks(len: usize, blocks: usize, min_width: usize) -> Optio
 /// 14-record production sample) give `ν = 12` and a 0.176% tail. That tail
 /// is left in place: the threshold is an absolute four-standard-error
 /// screen, and the pilot already spends the family-wise budget.
-pub(crate) fn equilibrate(
+pub fn equilibrate(
     values: &[f64],
     warmup_floor: usize,
     stride: usize,
@@ -153,7 +180,7 @@ pub(crate) fn equilibrate(
 ///
 /// The block is at least twice the integrated autocorrelation time, so a
 /// correlated series is not treated as independent.
-pub(crate) fn block_mean(values: &[f64], blocks: usize) -> (f64, f64, f64, f64) {
+pub fn block_mean(values: &[f64], blocks: usize) -> (f64, f64, f64, f64) {
     let tau = autocorr_time(values);
     let correlated = (2.0 * tau).ceil() as usize;
     let width = (values.len() / blocks).max(correlated).max(1);
@@ -181,7 +208,7 @@ pub(crate) fn block_mean(values: &[f64], blocks: usize) -> (f64, f64, f64, f64) 
 
 /// Sokal's integrated autocorrelation time, in samples. The sum stops at
 /// the first non-positive autocorrelation.
-pub(crate) fn autocorr_time(values: &[f64]) -> f64 {
+pub fn autocorr_time(values: &[f64]) -> f64 {
     let n = values.len();
     if n < 4 {
         return 0.5;
@@ -217,12 +244,13 @@ pub(crate) fn autocorr_time(values: &[f64]) -> f64 {
 }
 
 /// xoshiro256++. The stream is deterministic for a seed.
-pub(crate) struct Rng {
+pub struct Rng {
     s: [u64; 4],
 }
 
 impl Rng {
-    pub(crate) fn new(seed: u64) -> Self {
+    /// Stream seeded with `seed`. Equal seeds give equal streams.
+    pub fn new(seed: u64) -> Self {
         let mut z = seed.wrapping_add(0x9E37_79B9_7F4A_7C15);
         let mut s = [0; 4];
         for slot in &mut s {
@@ -235,7 +263,8 @@ impl Rng {
         Self { s }
     }
 
-    pub(crate) fn u64(&mut self) -> u64 {
+    /// Next 64 uniformly distributed bits.
+    pub fn u64(&mut self) -> u64 {
         let result = self.s[0]
             .wrapping_add(self.s[3])
             .rotate_left(23)
@@ -251,11 +280,12 @@ impl Rng {
     }
 
     /// Uniform on `[0, 1)` with 53 random bits.
-    pub(crate) fn uniform(&mut self) -> f64 {
+    pub fn uniform(&mut self) -> f64 {
         (self.u64() >> 11) as f64 * (1.0 / ((1u64 << 53) as f64))
     }
 
-    pub(crate) fn normal(&mut self) -> f64 {
+    /// Next standard normal deviate.
+    pub fn normal(&mut self) -> f64 {
         let u1 = ((self.u64() >> 11) as f64 * (1.0 / ((1u64 << 53) as f64))).max(1.0e-16);
         let u2 = (self.u64() >> 11) as f64 * (1.0 / ((1u64 << 53) as f64));
         (-2.0 * u1.ln()).sqrt() * (std::f64::consts::TAU * u2).cos()

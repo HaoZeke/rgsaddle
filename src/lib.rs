@@ -49,14 +49,7 @@
 //! Each entry point opens with a runnable example on a small analytic
 //! surface: [`ArtSession`], [`BandSession`], [`AutoNeb`], [`OcinebSession`],
 //! [`MinModeSession`], [`Index1Session`], [`SolidDimer`], [`SolidNeb`],
-#![cfg_attr(
-    feature = "ohtst",
-    doc = "[`Stencil`], and the optional [`ohtst`] module (crate feature `ohtst`). With the `capi` feature the C"
-)]
-#![cfg_attr(
-    not(feature = "ohtst"),
-    doc = "[`Stencil`], and the optional `ohtst` module (crate feature `ohtst`). With the `capi` feature the C"
-)]
+//! [`Stencil`]. With the `capi` feature the C
 //! band, min-mode and stencil handles have the same examples in `capi`.
 //! The guides and tutorials are at
 //! <https://omnipotentrpc.github.io/rgsaddle/>.
@@ -66,8 +59,6 @@
 #[macro_use]
 mod config;
 
-#[cfg(feature = "ohtst")]
-pub mod adaptive_ohtst;
 pub mod art;
 pub mod autoneb;
 pub mod band;
@@ -84,6 +75,8 @@ pub mod direction_cover;
 pub mod elastic_dipole;
 pub mod error;
 pub mod geodesic;
+#[cfg(feature = "ohtst")]
+pub mod hyperplane_ti;
 pub mod idpp;
 pub mod indexk;
 #[cfg(feature = "lammps")]
@@ -96,8 +89,6 @@ pub mod nichols;
 pub mod npt;
 pub mod occupancy;
 pub mod ocineb;
-#[cfg(feature = "ohtst")]
-pub mod ohtst;
 pub mod pafi;
 pub mod pair_network;
 pub mod placement;
@@ -127,16 +118,9 @@ mod kani_proofs;
 #[cfg(all(test, feature = "verify"))]
 mod differential;
 
-mod spline;
+pub mod spline;
 mod sqnm;
-mod stats;
-#[cfg(feature = "ohtst")]
-pub use adaptive_ohtst::{
-    ADAPTIVE_OHTST_MAX_SAMPLES, ADAPTIVE_OHTST_PILOT_SAMPLES, ADAPTIVE_OHTST_SAMPLE_SAFETY,
-    ADAPTIVE_OHTST_TARGET_LOG_ERROR, AdaptiveOhTstConfig, AdaptiveOhTstEstimate,
-    AdaptiveOhTstProfile, AdaptiveOhTstStatus, adaptive_ohtst_sample_count,
-    adaptive_ohtst_string_rate,
-};
+pub mod stats;
 pub use art::{
     ArtBatch, ArtConfig, ArtDuplicate, ArtForceCall, ArtOutcome, ArtPhase, ArtReport,
     ArtReversibility, ArtSeed, ArtSession, ArtStatus, atom_mask, connection_verdict, full_mask,
@@ -184,6 +168,11 @@ pub use geodesic::{
     GeodesicChart, GeodesicConfig, GeodesicLengths, GeodesicReport, MORSE_ALPHA, MORSE_BETA,
     MorsePairChart, geodesic_interpolate, geodesic_lengths, geodesic_path,
 };
+#[cfg(feature = "ohtst")]
+pub use hyperplane_ti::{
+    THERMODYNAMIC_DERIVATIVE, ThermodynamicIntegrationConfig, ThermodynamicIntegrationEstimate,
+    ThermodynamicIntegrationNode, restricted_thermodynamic_integration, thermodynamic_integration,
+};
 pub use idpp::{
     IdppConfig, PathInitializer, SidppAlternatingConfig, SidppConfig, TricsSeed, TricsStartConfig,
     idpp_path, idpp_path_fixed, initialize_path, linear_path,
@@ -215,6 +204,7 @@ pub use lineb::{
     hqtst_rate_interpolated_hessian_observed, hqtst_rate_interpolated_hessian_with_step,
 };
 pub use mass_metric::{MassMetric, MetricCovector, MetricPoint, MetricTangent};
+pub use mass_weighted::{FixedCell, MassWeighted, mass_weighted_rigid_translations};
 pub use minmode::{
     ArtNConfig, FiniteDifference, MinModeConfig, MinModeKind, MinModeReport, MinModeSession,
     MinModeStatus, ModeEstimate, PointSurface, RaisedStep, halve_raised_energy,
@@ -231,27 +221,6 @@ pub use ocineb::{
     backoff_threshold, initial_threshold, mode_alignment, should_trigger, success_threshold,
     walk_helped,
 };
-#[cfg(feature = "ohtst")]
-#[allow(deprecated)]
-pub use ohtst::{
-    AnalyticSurfaceDynamics, AnalyticSurfaceSampler, AnalyticThermodynamicSampler,
-    AnharmonicConfig, AnharmonicCorrection, BasinConfig, BasinDensity, BasinEnd, Basins, Counting,
-    EndState, Endpoint, ExactGaussianPlaneSampler, FixedCell, GaussianTransport, HarmonicExpansion,
-    HarmonicReference, HyperplaneDynamics, HyperplaneObservable, LangevinConfig, MassWeighted,
-    OhTstRate, PermutationDistance, PlaneDensity, PlaneIntegrator, PlaneMetric, PlaneOptimizer,
-    PlaneOptimizerConfig, PlaneOptimizerStatus, PlaneOptimum, PlanePath, PlaneSample, PlaneTrace,
-    QuadraticModel, QuenchConfig, QuenchedTransitionRegion, RateMultiplicity, ReactantDensity,
-    ReversibleWork, ReversibleWorkConfig, StateDistance, THERMODYNAMIC_DERIVATIVE,
-    ThermodynamicDerivative, ThermodynamicIntegrationConfig, ThermodynamicIntegrationEstimate,
-    ThermodynamicIntegrationNode, ThermodynamicSampler, ThermodynamicSurfaceSampler,
-    TransmissionCoefficient, TransmissionConfig, TransmissionEstimate, Transport, Uncontrolled,
-    WorkEstimate, WorkNode, anharmonic_correction, basin_density, flux_mass, harmonic_energy_at,
-    mass_weighted_rigid_translations, ohtst_rate, optimize_plane, plane_transmission,
-    reactant_density, restricted_thermodynamic_integration, reversible_work, reversible_work_along,
-    reversible_work_along_on_surface, reversible_work_on_surface, sample_plane,
-    sample_plane_with_sampler, thermodynamic_integration, transmission_coefficient,
-    transmission_coefficient_on_surface,
-};
 pub use pafi::{
     ArcPath, BalancedBarriers, FixedEnergyTrajectory, FreeEnergyProfile, HyperplaneAverage,
     PafiConfig, PafiIntegrator, PafiMeanForce, PathFrame, PathGeometry, TrajectoryPoint,
@@ -266,6 +235,7 @@ pub use pair_network::{
 pub use placement::{SitePlacement, push_past, translate_onto_sites};
 pub use prfo::{PrfoKind, partitioned_rfo_eigen, restricted_prfo_displacement};
 pub use projection::ProjectionKind;
+pub use projector::flux_mass;
 pub use projector::{
     Hyperplane, HyperplaneCoordinates, HyperplaneEnsemble, HyperplaneModes, HyperplaneObservation,
     HyperplaneSampleBudget, HyperplaneSampler, ManifoldTangent, ProjectedConstraint,
@@ -327,6 +297,7 @@ pub mod geom;
 pub mod internal;
 pub mod kappa;
 pub mod linalg;
+pub mod mass_weighted;
 pub mod mic;
 pub mod pes;
 pub mod pes_internal;

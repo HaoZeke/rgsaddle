@@ -391,15 +391,16 @@ impl MassMetric {
     /// Callers that hand the weights to another crate clone this vector.
     /// The maps above do not.
     #[must_use]
-    pub(crate) fn sqrt_vector(&self) -> Array1<f64> {
+    pub fn sqrt_vector(&self) -> Array1<f64> {
         match &self.scale {
             Scale::Identity { len } => Array1::ones(*len),
             Scale::Diagonal { sqrt_mass, .. } => sqrt_mass.clone(),
         }
     }
 
+    /// Square-root weight of coordinate `index`.
     #[must_use]
-    pub(crate) fn sqrt_at(&self, index: usize) -> f64 {
+    pub fn sqrt_at(&self, index: usize) -> f64 {
         match &self.scale {
             Scale::Identity { .. } => 1.0,
             Scale::Diagonal { sqrt_mass, .. } => sqrt_mass[index],

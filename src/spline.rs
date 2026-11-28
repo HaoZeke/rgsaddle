@@ -6,7 +6,7 @@
 /// error is fourth order up to the ends; with three the second derivative
 /// vanishes at the ends, and two knots give a line.
 #[derive(Clone, Debug)]
-pub(crate) struct Spline {
+pub struct Spline {
     x: Vec<f64>,
     y: Vec<f64>,
     second: Vec<f64>,
@@ -14,7 +14,8 @@ pub(crate) struct Spline {
 }
 
 impl Spline {
-    pub(crate) fn new(x: &[f64], y: &[f64]) -> Self {
+    /// Cubic spline through `(x_i, y_i)` with the not-a-knot end conditions of the type.
+    pub fn new(x: &[f64], y: &[f64]) -> Self {
         assert!(x.len() >= 2 && x.len() == y.len());
         let k = x.len();
         let mut second = vec![0.0; k];
@@ -71,7 +72,7 @@ impl Spline {
 
     /// Cubic spline through `(x_i, y_i)` with first derivatives `start`
     /// and `end` prescribed at the two ends.
-    pub(crate) fn clamped(x: &[f64], y: &[f64], start: f64, end: f64) -> Self {
+    pub fn clamped(x: &[f64], y: &[f64], start: f64, end: f64) -> Self {
         assert!(x.len() >= 2 && x.len() == y.len());
         let k = x.len();
         let h = |i: usize| x[i + 1] - x[i];
@@ -133,7 +134,8 @@ impl Spline {
             + (self.y[j + 1] / h - m1 * h / 6.0) * b * b / 2.0
     }
 
-    pub(crate) fn value(&self, t: f64) -> f64 {
+    /// Value of the spline at `t`.
+    pub fn value(&self, t: f64) -> f64 {
         let j = self.interval(t);
         let (x0, x1) = (self.x[j], self.x[j + 1]);
         let h = x1 - x0;
@@ -147,7 +149,7 @@ impl Spline {
 
     /// Second derivative of the piece containing `t`. It is linear on
     /// each interval, equal to the stored knot values at the knots.
-    pub(crate) fn second_derivative(&self, t: f64) -> f64 {
+    pub fn second_derivative(&self, t: f64) -> f64 {
         let j = self.interval(t);
         let (x0, x1) = (self.x[j], self.x[j + 1]);
         let h = x1 - x0;
@@ -156,7 +158,7 @@ impl Spline {
     }
 
     /// Derivative of the piece containing `t`.
-    pub(crate) fn derivative(&self, t: f64) -> f64 {
+    pub fn derivative(&self, t: f64) -> f64 {
         let j = self.interval(t);
         let (x0, x1) = (self.x[j], self.x[j + 1]);
         let h = x1 - x0;
@@ -167,7 +169,7 @@ impl Spline {
     }
 
     /// `∫ S` from the first knot to `t`.
-    pub(crate) fn primitive(&self, t: f64) -> f64 {
+    pub fn primitive(&self, t: f64) -> f64 {
         let j = self.interval(t);
         self.cumulative[j] + self.piece_primitive(j, t)
     }
@@ -176,7 +178,7 @@ impl Spline {
 /// Nodes and weights of the composite Simpson rule with `2 pairs`
 /// subintervals on `[a, b]`.
 #[cfg(any(test, feature = "ohtst"))]
-pub(crate) fn simpson_rule(a: f64, b: f64, pairs: usize) -> impl Iterator<Item = (f64, f64)> {
+pub fn simpson_rule(a: f64, b: f64, pairs: usize) -> impl Iterator<Item = (f64, f64)> {
     let intervals = 2 * pairs;
     let h = (b - a) / intervals as f64;
     (0..=intervals).map(move |i| {

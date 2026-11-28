@@ -10,11 +10,11 @@ use std::collections::BTreeMap;
 
 use ndarray::{Array1, Array2, ArrayView1, ArrayView2, array};
 use rgsaddle::{
-    AnalyticSurfaceDynamics, ArcPath, BandSurface, FixedEnergySeed, FixedEnergyTrajectory,
-    Hyperplane, IrcConfig, IrcDirection, IrcKind, IrcSession, LineNebConfig, LineNebSession,
-    MassMetric, MassWeighted, MetricCovector, MetricPoint, MetricTangent, PafiConfig, PointSurface,
-    SaddleError, TransmissionConfig, arc_at_time, fixed_energy_action, fixed_energy_action_force,
-    fixed_energy_mep_seed, mass_weighted_rigid_translations, transmission_coefficient,
+    ArcPath, BandSurface, FixedEnergySeed, FixedEnergyTrajectory, Hyperplane, IrcConfig,
+    IrcDirection, IrcKind, IrcSession, LineNebConfig, LineNebSession, MassMetric, MassWeighted,
+    MetricCovector, MetricPoint, MetricTangent, PafiConfig, PointSurface, SaddleError, arc_at_time,
+    fixed_energy_action, fixed_energy_action_force, fixed_energy_mep_seed,
+    mass_weighted_rigid_translations,
 };
 
 const LIGHT: f64 = 1.008;
@@ -66,24 +66,6 @@ impl BandSurface for SaddleWell {
 }
 
 /// Coupled bowl so a shot along a mixed normal feels both masses.
-struct Bowl;
-
-impl PointSurface for Bowl {
-    fn eval(&self, x: ArrayView1<f64>) -> Result<(f64, Array1<f64>), SaddleError> {
-        let bond = x[0] - x[3];
-        let center = x[0] + x[3];
-        let mut energy = 0.5 * bond * bond + 0.15 * center * center;
-        let mut gradient = Array1::zeros(x.len());
-        gradient[0] = bond + 0.3 * center;
-        gradient[3] = -bond + 0.3 * center;
-        for index in [1, 2, 4, 5] {
-            energy += 0.25 * x[index] * x[index];
-            gradient[index] = 0.5 * x[index];
-        }
-        Ok((energy, gradient))
-    }
-}
-
 fn stored() -> BTreeMap<&'static str, Vec<f64>> {
     let mut map: BTreeMap<&'static str, Vec<f64>> = BTreeMap::new();
     let mut name: Option<&'static str> = None;
@@ -101,7 +83,6 @@ fn stored() -> BTreeMap<&'static str, Vec<f64>> {
         "pafi",
         "ohtst_surface",
         "plane_maps",
-        "shooting",
     ];
     for line in text.lines() {
         if let Some(rest) = line.strip_prefix("ITEM ") {
@@ -300,38 +281,6 @@ fn plane_maps() -> Result<Vec<f64>, SaddleError> {
     Ok(out)
 }
 
-fn shooting() -> Result<Vec<f64>, SaddleError> {
-    let plane = Hyperplane::new(
-        array![0.12, 0.01, 0.0, 0.05, 0.0, -0.01],
-        array![0.55, 0.0, 0.0, 0.35, 0.0, 0.0],
-    )?;
-    let start = array![0.12, 0.01, 0.0, 0.05, 0.0, -0.01];
-    let config = TransmissionConfig::default()
-        .with_thermal(0.4)
-        .with_friction(0.05)
-        .with_time_step(0.1)
-        .with_steps(40)
-        .with_check_every(10)
-        .with_shots(8)
-        .with_blocks(2)
-        .with_seed(11)
-        .with_masses(coordinate_masses().to_vec())
-        .with_hold_excluded(false);
-    let mut dynamics = AnalyticSurfaceDynamics::new(&Bowl);
-    let coefficient = transmission_coefficient(&mut dynamics, &plane, &[start], &config)?;
-    let mut out = vec![
-        coefficient.kappa,
-        coefficient.error,
-        coefficient.shots as f64,
-        coefficient.unassigned as f64,
-        coefficient.reactive as f64,
-        coefficient.recrossed as f64,
-        coefficient.evaluations as f64,
-    ];
-    out.extend(coefficient.kappa_of_t.iter().copied());
-    Ok(out)
-}
-
 #[test]
 fn irc_kinds_match_stored_values() {
     let stored = stored();
@@ -442,12 +391,6 @@ fn ohtst_surface_and_plane_maps_match_stored_values() {
         &ohtst_surface().expect("mass-weighted surface"),
     );
     expect_close(&stored, "plane_maps", &plane_maps().expect("plane maps"));
-}
-
-#[test]
-fn ohtst_shooting_matches_stored_values() {
-    let stored = stored();
-    expect_close(&stored, "shooting", &shooting().expect("shooting"));
 }
 
 /// Cartesian Hessian of two atoms. Only the x coordinates couple:

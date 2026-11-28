@@ -10,7 +10,7 @@ use crate::capi::{
     RGSADDLE_ABI_MISMATCH, RGSADDLE_INVALID_PARAMETER, RGSADDLE_NON_FINITE, RGSADDLE_NULL_REPORT,
     RGSADDLE_NULL_SESSION, RGSADDLE_NULL_SURFACE, RGSADDLE_OK, RgsaddleVersion, status_of,
 };
-use crate::ohtst::{
+use crate::hyperplane_ti::{
     THERMODYNAMIC_DERIVATIVE, ThermodynamicIntegrationConfig, thermodynamic_integration,
 };
 use crate::projector::{

@@ -161,9 +161,7 @@ pub struct Index1Report {
 
 /// Cyclic Jacobi eigendecomposition. Eigenvalues ascend. Columns of
 /// the second matrix are the eigenvectors.
-pub(crate) fn sym_eigh(
-    hessian: ArrayView2<f64>,
-) -> Result<(Array1<f64>, Array2<f64>), SaddleError> {
+pub fn sym_eigh(hessian: ArrayView2<f64>) -> Result<(Array1<f64>, Array2<f64>), SaddleError> {
     let n = hessian.nrows();
     if n == 0 || hessian.ncols() != n {
         return Err(SaddleError::Shape(

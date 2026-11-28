@@ -1,0 +1,1 @@
+The =ohtst= and =adaptive_ohtst= modules and their root exports moved to =rgflux= (=rgflux::ohtst=, =rgflux::adaptive_ohtst=), which owns rates and free energies. =MassWeighted=, =FixedCell= and =mass_weighted_rigid_translations= stay, in the new =mass_weighted= module, and no longer need the =ohtst= feature. =flux_mass= stays and no longer needs it either.
