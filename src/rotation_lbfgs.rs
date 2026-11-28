@@ -7,10 +7,11 @@
 //! `y · s` is not positive is left out, and the step is steepest
 //! descent (Nocedal, Math. Comput. 35, 773 (1980),
 //! doi:10.1090/S0025-5718-1980-0572855-7).
-
-use std::collections::VecDeque;
+//!
+//! The pair memory and the two-loop recursion are [`rgmin::LbfgsPairs`].
 
 use ndarray::Array1;
+use rgmin::{LbfgsH0, LbfgsPairs};
 
 /// Pairs kept from earlier rotations of one estimate.
 const MEMORY: usize = 8;
@@ -18,8 +19,7 @@ const MEMORY: usize = 8;
 /// L-BFGS memory for one dimer rotation. Restarted with the estimate.
 #[derive(Debug)]
 pub(crate) struct RotationLbfgs {
-    s: VecDeque<Array1<f64>>,
-    y: VecDeque<Array1<f64>>,
+    pairs: Option<LbfgsPairs>,
     prev_x: Option<Array1<f64>>,
     prev_g: Option<Array1<f64>>,
 }
@@ -27,8 +27,7 @@ pub(crate) struct RotationLbfgs {
 impl RotationLbfgs {
     pub(crate) fn new() -> Self {
         Self {
-            s: VecDeque::new(),
-            y: VecDeque::new(),
+            pairs: None,
             prev_x: None,
             prev_g: None,
         }
@@ -40,65 +39,54 @@ impl RotationLbfgs {
     /// gradient in that tangent plane. The returned vector descends
     /// `gradient`. The caller projects it orthogonal to `x`.
     pub(crate) fn direction(&mut self, x: &Array1<f64>, gradient: &Array1<f64>) -> Array1<f64> {
-        let steepest = -gradient;
-        let step = if let (Some(prev_x), Some(prev_g)) = (&self.prev_x, &self.prev_g) {
-            let s = x - prev_x;
-            let y = gradient - prev_g;
-            let ys = y.dot(&s);
-            let yy = y.dot(&y);
-            let scale = s.dot(&s).sqrt() * yy.sqrt();
-            if ys.is_finite() && yy.is_finite() && yy > 0.0 && ys > 1e-16 * scale.max(1.0) {
-                self.s.push_back(s);
-                self.y.push_back(y);
-                while self.s.len() > MEMORY {
-                    self.s.pop_front();
-                    self.y.pop_front();
-                }
-                let mut dir = two_loop(&self.s, &self.y, gradient);
-                if !dir.iter().all(|value| value.is_finite()) {
-                    steepest.clone()
-                } else {
-                    if dir.dot(gradient) > 0.0 {
-                        dir.mapv_inplace(|value| -value);
-                    }
-                    dir
-                }
-            } else {
-                steepest.clone()
+        let quasi_newton = match (&self.prev_x, &self.prev_g) {
+            (Some(prev_x), Some(prev_g)) => {
+                let s = x - prev_x;
+                let y = gradient - prev_g;
+                self.quasi_newton(&s, &y, gradient)
             }
-        } else {
-            steepest
+            _ => None,
         };
         self.prev_x = Some(x.clone());
         self.prev_g = Some(gradient.clone());
-        step
+        quasi_newton.unwrap_or_else(|| -gradient)
     }
-}
 
-/// Nocedal's two-loop recursion on `-gradient`, so the result is `-H g`.
-/// The initial scaling is `(y · s) / (y · y)` from the newest pair.
-fn two_loop(
-    s: &VecDeque<Array1<f64>>,
-    y: &VecDeque<Array1<f64>>,
-    gradient: &Array1<f64>,
-) -> Array1<f64> {
-    let newest = s.len() - 1;
-    let gamma = y[newest].dot(&s[newest]) / y[newest].dot(&y[newest]);
-    let rho: Vec<f64> = s
-        .iter()
-        .zip(y.iter())
-        .map(|(step, change)| 1.0 / change.dot(step))
-        .collect();
-    let mut alpha = vec![0.0; s.len()];
-    let mut q = -gradient;
-    for index in (0..s.len()).rev() {
-        alpha[index] = rho[index] * s[index].dot(&q);
-        q = &q - &y[index] * alpha[index];
+    /// Store `(s, y)` and return `-H gradient` with the initial scaling
+    /// `(y · s) / (y · y)` of that pair.
+    ///
+    /// `None` when the curvature `y · s` is not above `1e-16` times the
+    /// larger of `|s| |y|` and one, when rgmin declines the pair (its gate
+    /// is `y · s > 1e-8 |s| |y|`), or when the direction is not finite.
+    /// The memory keeps its earlier pairs in each case.
+    fn quasi_newton(
+        &mut self,
+        s: &Array1<f64>,
+        y: &Array1<f64>,
+        gradient: &Array1<f64>,
+    ) -> Option<Array1<f64>> {
+        let ys = y.dot(s);
+        let yy = y.dot(y);
+        let scale = s.dot(s).sqrt() * yy.sqrt();
+        if !(ys.is_finite() && yy.is_finite() && yy > 0.0 && ys > 1e-16 * scale.max(1.0)) {
+            return None;
+        }
+        if self.pairs.is_none() {
+            self.pairs = LbfgsPairs::new(s.len(), MEMORY).ok();
+        }
+        let pairs = self.pairs.as_mut()?;
+        if !pairs.push(s.view(), y.view()).ok()? {
+            return None;
+        }
+        let mut dir = pairs
+            .direction(gradient.view(), LbfgsH0::Scale(ys / yy))
+            .ok()?;
+        if !dir.iter().all(|value| value.is_finite()) {
+            return None;
+        }
+        if dir.dot(gradient) > 0.0 {
+            dir.mapv_inplace(|value| -value);
+        }
+        Some(dir)
     }
-    let mut direction = &q * gamma;
-    for index in 0..s.len() {
-        let beta = rho[index] * y[index].dot(&direction);
-        direction = &direction + &s[index] * (alpha[index] - beta);
-    }
-    direction
 }
