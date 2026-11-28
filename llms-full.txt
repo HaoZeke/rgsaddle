@@ -151,6 +151,9 @@ There is no run-to-completion C entry point. Units are the caller's. Positions a
 ## Use the headers from meson
 The top-level `meson.build` provides the headers as the dependency `rgsaddle-headers` (also `rgsaddle`), from a wrap or from an installed `rgsaddle-headers.pc`. It does not build the library. `howto/meson` has the wrap, the migration from a packagefiles overlay, and the run-time loading.
 
+## Use the Fortran module
+Enable meson's optional `fortran` feature (`-Dfortran=enabled`) to build the `rgsaddle` Fortran 2008 module, `librgsaddle_fortran`, `rgsaddle-fortran.pc`, and the `rgsaddleFortran` CMake package over ABI 1.72. See [the Fortran how-to](howto/fortran.html) for the move-only handle lifecycle, column-major coordinate layout, thread-safe and re-entrant callbacks, and runnable band, min-mode, PAFI, and OH-TST programs.
+
 ## Grow the band with AutoNEB
 `howto/autoneb` is the AutoNEB loop: insert where the resolution is worst, relax a local window, and climb. The tuning sits on `BandConfig::autoneb`. A weighted spring supplied by the host is refused for now; zoom-NEB will recompute it.
 
@@ -251,6 +254,7 @@ The hosted [Rust API reference](https://docs.rs/rgsaddle) includes the default s
 `cargo doc --no-deps --features capi,ohtst,readcon-db --open` builds these pages from a checkout.
 The `lammps` feature adds the LAMMPS adapter to a local documentation build.
 Runnable examples open `BandSession`, `AutoNeb`, `OcinebSession`, `MinModeSession`, `Index1Session`, `IndexKSession`, `SolidDimer`, `SolidNeb` and `Stencil`, and, with `--features capi`, the C band, min-mode and stencil handles.
+`meson -Dfortran=enabled` adds the Fortran 2008 `rgsaddle` module on the same C ABI.
 `cargo test --doc` runs them.
 Every public configuration struct is non-exhaustive.
 Start from `Default` or the type's named constructor and chain the `with_*` setters, as in `BandConfig::default().with_force_tol(1e-3)`.
@@ -519,7 +523,7 @@ For config minors 5 through 62 this field is read as given, so 0 disables the an
 From minor 63, 0 keeps the Rust default unless flag bit 0, `RGSADDLE_MINMODE_EXPLICIT_ROTATION_ANGLE_TOL`, is set; then 0 disables it.
 The Rust default is five degrees. With an explicit 0 (legacy minors, or minor 63 with the explicit flag) the stop is off.
 Both fields are read only from a config whose version minor is 5 or newer.
-`RGSADDLE_ABI_MINOR` is 71.
+`RGSADDLE_ABI_MINOR` is 72.
 `rgsaddle_band_set_dynamic` (minor 65) sets or clears `DynamicNeb` on a band.
 `rgsaddle_dyneb_mask` (minor 65) applies that mask to a projected band.
 From minor 24, `rgsaddle_sella_saddle_set_symmetrized_ritz` sets `SellaSaddleConfig::symmetrized_ritz` from 0 or 1.
@@ -566,6 +570,7 @@ The surface writes energy and the Cartesian gradient for one image.
 It also carries the kind (`s`, `u`, or `f`), the Hessian index and the evaluation count.
 That count includes the finite differences that decide a step or an index.
 The Lanczos acceptance does not build a dense Hessian.
+`howto/fortran` wraps this ABI for Fortran with finalizer-backed handles for band, min-mode, PAFI, and OH-TST sessions (`rgsaddle_pafi_*` and `rgsaddle_ohtst_*`, ABI minor 72).
 Band flag bit 2 is `RGSADDLE_BAND_CI_AFTER`.
 It arms the climbing image under `ci_trigger_force` or `ci_trigger_factor` times the first force.
 Either of the two may be 0.
@@ -582,6 +587,25 @@ Cells go in and Cauchy stresses come out through `rgsaddle_solid_surface_request
 `rgsaddle_band_cells` and `rgsaddle_band_solid_jacobian` read the solid-state band back.
 The report's `evaluations` field took the place of `reserved` at minor 5.
 `cargo cinstall` installs `include/rgsaddle.h` as written.
+
+## Fortran module (meson `-Dfortran=enabled`)
+`fortran/rgsaddle.f90` defines the Fortran 2008 module `rgsaddle` on top of `include/rgsaddle.h` at ABI major 1, minor 72 (`RGSADDLE_ABI_MAJOR = 1`, `RGSADDLE_ABI_MINOR = 72`). Meson installs `librgsaddle_fortran.a`, `include/rgsaddle/fortran/rgsaddle.mod`, `rgsaddle-fortran.pc`, and the relocatable CMake package `rgsaddleFortran` (imported target `rgsaddle::fortran`). `librgsaddle` itself is built by cargo (`--features capi`). Narrative and runnable programs are in [howto/fortran](howto/fortran.html).
+
+| Item | Role |
+| --- | --- |
+| `band_handle` | Owning NEB session. `create(config, n_images, n_atoms, positions)`, `step(callback[, user, out])`, `step_c(surface[, user, out])`, `positions(positions)`, `move_from(src)`, `release()`, scope-exit finalizer. Empty handle returns `RGSADDLE_NULL_BAND` |
+| `minmode_handle` | Owning dimer or Lanczos session. `create(config, n_atoms, position, mode)`, `step(callback[, user, out])`, `step_c(surface[, user, out])`, `position(position)`, `mode(mode)`, `move_from(src)`, `release()`, scope-exit finalizer. Empty handle returns `RGSADDLE_NULL_SESSION` |
+| `pafi_handle` | Owning PAFI session. `create(config, n_frames, n_dof, frames[, arcs])`, `set_config(config)`, `run(callback[, user])`, `run_c(surface[, user])`, `result(out)`, `profile(arcs, gradients, gradient_errors, free_energy, free_energy_errors[, written])`, `move_from(src)`, `release()`, scope-exit finalizer |
+| `ohtst_handle` | Owning OH-TST session. `create(config, n_dof, point, normal)`, `set_config(config)`, `run(callback[, user])`, `run_c(surface[, user])`, `result(out)`, `curve(times, kappa_of_t[, written])`, `move_from(src)`, `release()`, scope-exit finalizer |
+| `assignment(=)` | Overloaded on all four handle types; executes `error stop RGSADDLE_HANDLE_NOT_ASSIGNABLE` (17) so raw C session pointers are never copied |
+| `init_band_config`, `init_minmode_config`, `init_pafi_config`, `init_ohtst_config` | Populate default settings and stamp `version` with `abi_stamp`. `init_minmode_config(config[, kind])` defaults to `RGSADDLE_MINMODE_DIMER` and sets the five-degree `rotation_angle_tol` |
+| `abi_stamp`, `status_name`, `uint64_bits` | Stamp an `rgsaddle_version_t`, map a status code to an allocatable `character(len=:)` (`UNKNOWN` when unmapped), and pack two 32-bit halves `(high, low)` into a signed `c_int64_t` bit pattern for C `uint64_t` seeds |
+| `surface_proc` | Abstract interface `(user, n_images, n_atoms, positions, energies, gradients, image) -> c_int`. `n_images` is the evaluated row count (`1` for `RGSADDLE_REQ_ONE_IMAGE`); `image` is the zero-based band index or `-1` for a batch |
+| `point_surface_proc` | Abstract interface `(user, n_dof, position, energy, gradient) -> c_int`. Invoked from worker threads during PAFI and OH-TST runs; implementations must be thread-safe and `recursive` |
+| `rgsaddle_version_t`, `rgsaddle_surface_request_t`, `rgsaddle_band_config_t`, `rgsaddle_minmode_config_t`, `rgsaddle_report_t`, `rgsaddle_pafi_config_t`, `rgsaddle_pafi_result_t`, `rgsaddle_ohtst_config_t`, `rgsaddle_ohtst_result_t` | `bind(C)` wire structs matching `include/rgsaddle.h` |
+| Status and mode constants | `RGSADDLE_OK` through `RGSADDLE_STALLED`, `RGSADDLE_NOT_EQUILIBRATED` (-14), `RGSADDLE_INSUFFICIENT_EFFECTIVE_SAMPLES` (-15), `RGSADDLE_STATUS_RUNNING`, `RGSADDLE_STATUS_CONVERGED`, `RGSADDLE_METHOD_FIRE`, `RGSADDLE_METHOD_LBFGS`, `RGSADDLE_MINMODE_DIMER`, `RGSADDLE_MINMODE_LANCZOS`, `RGSADDLE_OHTST_INTEGRATOR_BAOAB`, `RGSADDLE_OHTST_INTEGRATOR_GHMC`, `RGSADDLE_OHTST_COUNT_FINAL`, `RGSADDLE_OHTST_COUNT_FIRST_CROSSING`, `RGSADDLE_BAND_PER_IMAGE`, `RGSADDLE_REQ_ONE_IMAGE`, `RGSADDLE_HANDLE_NOT_ASSIGNABLE` |
+
+Fortran arrays map onto the row-major C buffers without transposing when coordinate dimensions precede the image or frame dimension: `(3, n_atoms, n_images)` for bands and `(n_dof, n_frames)` for PAFI. `rgsaddle_report_t%ci_index` and `rgsaddle_pafi_result_t%dividing` are zero-based C indices. `pafi_handle%profile` and `ohtst_handle%curve` pass the minimum slice length as capacity; when shorter than the stored series, they return `RGSADDLE_INVALID_PARAMETER` and write the required length to `written`. Trampolines store the callback and `user` pointer per call with no module state, allowing nested sessions and concurrent worker callbacks.
 
 ## Python package
 The importable package is `rgsaddle`. `rgsaddle._core` is the nanobind extension. `import rgsaddle` does not import ASE.
@@ -657,6 +681,7 @@ The importable package is `rgsaddle`. `rgsaddle._core` is the nanobind extension
   A twelve-coordinate search and a search without iterative diagonalization step the same with the option on or off.
   The default takes the ceiling.
 - `tests/c_abi.rs` — header and symbols with `capi`
+- `tests/fortran/` and `ci/fortran_abi.sh` — Fortran 2008 module, relocatable pkg-config and CMake consumers, static archive link, handle move/release and non-assignability, NEB (batch and per-image), dimer, Lanczos, PAFI 1D and 2D widening barriers, OH-TST aligned and tilted planes under BAOAB and GHMC, optional and forwarded `user` pointers on `step`, `step_c`, `run`, and `run_c`, nested outer band, min-mode, PAFI, and OH-TST re-entrancy, and the documented runnable examples under `-std=f2008 -Wall -Wextra -Werror -fcheck=all`
 - `tests/solid_bain_lj.rs` — `tests/c/solid_bain_lj.c` runs the solid-state band from bcc to fcc for switched LJ on the two-atom tetragonal cell through `rgsaddle_band_create_solid`; the climbing image matches the relaxed scan of `validation/bain_lj_reference.py` in c/a within 2.5e-4 and in barrier within 1.2e-6 eV/atom, and every image keeps a diagonal tetragonal cell and its fractional coordinates
 - `tests/solid_dimer_barrier.rs` — the variable-cell dimer and the solid-state band meet on the shear-coupled double well; a frozen cell reproduces the one-dimensional barrier
 - `tests/ssneb.rs` — a frozen `SolidNeb` matches the ordinary band and CI-NEB; the variable-cell double well barrier is 1
@@ -2928,7 +2953,7 @@ The colouring is greedy in smallest-last order. Two atoms share a colour only wh
 
 After recovery the blocks are replaced by `(H + H^T) / 2`. Powell and Toint (1979) cover both this symmetric direct read and the substitution. Star colouring (Coleman and Moré 1984) is the direct method that uses symmetry and stays a later option.
 
-The pattern is symmetric and off-diagonal. The diagonal block is implied. `from_positions` bins atoms with linkcell's cell primitives and keeps every pair that has an image inside the cutoff. The pinned linkcell crate exposes k-nearest queries, not a cutoff pair list, so the cutoff walk lives in this crate. An absent cell is an open cluster and the distance is Euclidean. Pass `r_c` for a pair potential, `2 r_c` for an atom-centred model, and `r_c` times the layer count for a message-passing model, plus `SparseHessianOpts::search_skin`, which is `max(2 * step, skin)`. That pad keeps an unmoved neighbour from entering the interaction range during a probe. A cell smaller than the cutoff does not store a self loop: a periodic image of an atom is that atom.
+The pattern is symmetric and off-diagonal. The diagonal block is implied. `from_positions` queries `linkcell::pairs_within` on a periodic cell and `linkcell::pairs_open` on an open cluster, and keeps every pair whose squared distance is positive and at most the cutoff squared. A thin cell, whose partner stencil would allocate a multi-gigabyte buffer, is enumerated by an image walk bounded by the cutoff over each width. A search that linkcell refuses is returned as an error rather than an empty pattern. An absent cell is an open cluster and the distance is Euclidean. Pass `r_c` for a pair potential, `2 r_c` for an atom-centred model, and `r_c` times the layer count for a message-passing model, plus `SparseHessianOpts::search_skin`, which is `max(2 * step, skin)`. That pad keeps an unmoved neighbour from entering the interaction range during a probe. A cell smaller than the cutoff does not store a self loop: a periodic image of an atom is that atom.
 
 `lowest_eigenpairs` runs a thick-restart Lanczos on `matvec`. It does not call the surface. A Ritz pair is kept when `||H y - theta y||` is at most `1e-8` times an estimate of `||H||`, and the residuals are returned with the pairs. The iteration cap is an error, not an unconverged vector. Inner products are a fixed-order dot: serial below 65,536 elements, and above that a parallel sum of 4,096-element chunks added back in chunk index order. Axpy updates go through `rgmin::vecops`. At dimension 96 or below the basis is the whole space. `project_excluded` removes the rows returned by `PointSurface::excluded_modes`. The recovered matrix is frozen at that geometry. `apply_hessian` and `matvec` panic if the vector length does not match. `SparseHessianOpts` and `LowestEigenpairs` are non-exhaustive. Build the opts with `Default` and `with_difference`, `with_step`, `with_memory_budget`, and `with_skin`.
 
@@ -3817,7 +3842,7 @@ CMAKE_POLICY_VERSION_MINIMUM=3.5 cargo build --locked --features chemfiles
 
 > Stepping bands, minimum-mode sessions, Sella, IRC, and strings from C and C++
 
-`include/rgsaddle.h` declares the C application binary interface (ABI), major 1, minor 71. It preserves the main band, minimum-mode and index-1 layouts and adds intrinsic reaction coordinate (IRC), Sella, constraint and geometry controls. Include this header rather than duplicating its structures. Check `rgsaddle_abi_stamp` before constructing a session. A meson project takes the headers from the top-level `meson.build`; see [the meson how-to](meson.html).
+`include/rgsaddle.h` declares the C application binary interface (ABI), major 1, minor 72. It preserves the main band, minimum-mode and index-1 layouts and adds intrinsic reaction coordinate (IRC), Sella, constraint and geometry controls. Include this header rather than duplicating its structures. Check `rgsaddle_abi_stamp` before constructing a session. A meson project takes the headers from the top-level `meson.build`; see [the meson how-to](meson.html).
 
 A surface callback returns `rgsaddle_status_t` and receives one `rgsaddle_surface_request_t`. Positions and gradients are image-major Cartesian triples. The host supplies the energy and gradient arrays for every requested image; the library performs no Message Passing Interface (MPI) communication.
 From ABI minor 42, `RGSADDLE_NOT_EQUILIBRATED` and `RGSADDLE_INSUFFICIENT_EFFECTIVE_SAMPLES` report constrained-ensemble tails that fail the drift or effective-sample guards.
@@ -3989,13 +4014,362 @@ ABI minor 69 adds the downward solution-landscape search. `rgsaddle_landscape_co
 
 From minor 70, `RGSADDLE_TANGENT_SPLINE` selects the cubic-spline tangent on `rgsaddle_band_project` and `rgsaddle_band_step`, and `rgsaddle_spline_resample` places interior images at equal steps of the normalized chord length. A band session refuses that tangent together with the simplified string, a solid-state cell, free-end adaptive NEB, or the exponential metric.
 
-ABI minor 71 adds three initial paths. `rgsaddle_idpp_fixed_path` is `rgsaddle_idpp_path` with a frozen atom mask: NULL moves every atom, 1 keeps that atom at the reactant coordinates, and 0 lets it move. `rgsaddle_sidpp_alternating_path` inserts images from both ends at `alpha` (inside (0, 1), default 0.33), runs a short collective quick-min, places the band at equal minimum-image arc length, and runs a final collective quick-min. A count of 0 skips that stage. `rgsaddle_sidpp_alternating_inverse_distance_path` is the same loop with inverse distance targets and a last per-image pull onto the finished target. Its `final_iterations` is at least 1 and its `force_tol` is positive. This entry is not `rgsaddle_geodesic_path`. A host that loads the library at run time checks `rgsaddle_abi_version()` for at least minor 66 before resolving these symbols.
+ABI minor 71 adds three initial paths. `rgsaddle_idpp_fixed_path` is `rgsaddle_idpp_path` with a frozen atom mask: NULL moves every atom, 1 keeps that atom at the reactant coordinates, and 0 lets it move. `rgsaddle_sidpp_alternating_path` inserts images from both ends at `alpha` (inside (0, 1), default 0.33), runs a short collective quick-min, places the band at equal minimum-image arc length, and runs a final collective quick-min. A count of 0 skips that stage. `rgsaddle_sidpp_alternating_inverse_distance_path` is the same loop with inverse distance targets and a last per-image pull onto the finished target. Its `final_iterations` is at least 1 and its `force_tol` is positive. This entry is not `rgsaddle_geodesic_path`. A host that loads the library at run time checks `rgsaddle_abi_version()` for at least minor 71 before resolving these symbols. That host check is minor 71. The PAFI and OH-TST layout names in the C contract use minor 72.
+
+ABI minor 72 adds PAFI and OH-TST sessions. `rgsaddle_pafi_run` and `rgsaddle_ohtst_run` call `rgsaddle_point_surface_fn` from worker threads. That callback must be thread safe, because one run may enter it from more than one thread at once.
+
+# Use the Fortran bindings (`docs/orgmode/howto/fortran.org`)
+
+> Fortran 2008 module for the band, minimum-mode, PAFI, and OH-TST C ABI
+
+The optional Fortran layer builds a Fortran 2008 module, `rgsaddle`, over `include/rgsaddle.h` (ABI major 1, minor 72) using `iso_c_binding`. See [the reference page](../reference.html) for the full symbol table of the module.
+
+## Build and link
+The feature is off by default in the top-level `meson.build`. Build the Rust C ABI library first, then configure and install the Fortran wrapper with meson:
+
+```sh
+cargo build --locked --features capi
+meson setup build -Dfortran=enabled --prefix "$PWD/dist" --libdir=lib
+meson compile -C build
+meson install -C build
+```
+
+The install layout under `--prefix` contains:
+
+- `<libdir>/librgsaddle_fortran.a`, the compiled Fortran wrapper archive
+- `<includedir>/rgsaddle/fortran/rgsaddle.mod`, the Fortran module file
+- `<libdir>/pkgconfig/rgsaddle-fortran.pc`, pkg-config metadata naming `-lrgsaddle_fortran` and `-lrgsaddle`
+- `<libdir>/cmake/rgsaddleFortran/rgsaddleFortranConfig.cmake` and its version file, defining the `rgsaddle::fortran` imported target
+
+Fortran `.mod` files are specific to the compiler vendor and major version. Configure meson with the same Fortran compiler (`FC=...`) that builds the consumer, or compile `fortran/rgsaddle.f90` directly alongside the consumer sources (as `ci/fortran_abi.sh` does for `flang-20` and `ifx`).
+
+`librgsaddle` is built by cargo (`cargo build --features capi` or `cargo cinstall`), not by meson. All three build-system integrations reference it:
+
+- *pkg-config*: pass `-L` (and `-Wl,-rpath,` for a shared build) for the directory holding `librgsaddle` before `$(pkg-config --libs rgsaddle-fortran)`. When an installed prefix is moved to a new directory on Linux, pass `--define-prefix` to `pkg-config` so `${prefix}` is recomputed from the `.pc` file path (Windows enables `--define-prefix` by default).
+- *CMake*: call `find_package(rgsaddleFortran REQUIRED)` and link `rgsaddle::fortran`. All paths in `rgsaddleFortranConfig.cmake` are computed relative to the config file, so the installed prefix is relocatable. Pass `-DrgsaddleFortran_CAPI_LIBRARY="$PWD/target/debug/librgsaddle.so"` when `librgsaddle` is not in `<libdir>` or the default library search path:
+
+```cmake
+cmake_minimum_required(VERSION 3.16)
+project(app LANGUAGES Fortran)
+find_package(rgsaddleFortran REQUIRED)
+add_executable(app main.f90)
+target_link_libraries(app PRIVATE rgsaddle::fortran)
+```
+
+- *Meson*: resolve `dependency('rgsaddle-fortran')` from `PKG_CONFIG_PATH` (or from a subproject configured with `-Dfortran=enabled`) and pass the link directory for `librgsaddle`.
+
+## Bound subset and status handling
+`rgsaddle` binds four session families from the C ABI at minor 72:
+
+- `band_handle`: `create`, `step`, `step_c`, `positions`, `move_from`, `release`
+- `minmode_handle`: `create`, `step`, `step_c`, `position`, `mode`, `move_from`, `release`
+- `pafi_handle`: `create`, `set_config`, `run`, `run_c`, `result`, `profile`, `move_from`, `release`
+- `ohtst_handle`: `create`, `set_config`, `run`, `run_c`, `result`, `curve`, `move_from`, `release`
+
+Entry points outside this subset (`set_positions`, `restart`, `reset`, `evaluation`, `estimate`, `connect`, `index1`, `indexk`, `sella_*`, `irc`, `solid_*`, `stencil`, and standalone `saddle_index`) remain on the C header; see [the C and C++ how-to](c-abi.html).
+
+Every status code from `RGSADDLE_OK` through `RGSADDLE_INSUFFICIENT_EFFECTIVE_SAMPLES` is exported. `RGSADDLE_NOT_EQUILIBRATED` (-14) and `RGSADDLE_INSUFFICIENT_EFFECTIVE_SAMPLES` (-15) are the PAFI and OH-TST equilibration failures. The step states (`RGSADDLE_STATUS_RUNNING`, `RGSADDLE_STATUS_CONVERGED`), and the method, minimum-mode, OH-TST, `RGSADDLE_BAND_PER_IMAGE`, and `RGSADDLE_REQ_ONE_IMAGE` constants used by the bound calls are exported. Integer selectors not re-exported as Fortran parameters (such as tangent, spring, projection, finite-difference scheme, `RGSADDLE_BAND_NO_MIN_MODE`, or quick-min variants) take their integer values from `include/rgsaddle.h`. `status_name(status)` maps any status integer to an allocatable Fortran string.
+
+Configuration initializers stamp `config%version` via `abi_stamp`:
+
+- `init_band_config(config)` sets improved tangent, uniform spring `k = 5`, NEB projection, FIRE, `ci_trigger_factor = 0.5`, `force_tol = sqrt(epsilon(1.0_c_double))`, `max_move = 0.1`, and L-BFGS `memory = 10`.
+- `init_minmode_config(config[, kind])` fills the Rust `MinModeConfig` defaults (`RGSADDLE_MINMODE_DIMER` when `kind` is omitted, FIRE, `dr = 0.001`, `rotation_tol = 0.0001`, `max_rotations = 20`, `krylov_dim = 12`, `force_tol = 0.001`, `max_move = 0.2`, and the five-degree `rotation_angle_tol`).
+- `init_pafi_config(config)` fills the PAFI sampling defaults. `init_ohtst_config(config)` fills the Rust `LangevinConfig` and `TransmissionConfig` defaults: sample step 0.05, burn-in 500, 2000 records, 20 blocks, retain 16, shooting friction 0, 256 shots, shooting seed 1, and first-crossing counts. Their `seed`, `sample_seed`, and `shooting_seed` fields hold the 64-bit pattern of C `uint64_t` in `integer(c_int64_t)`; values above \(2^{63} - 1\) appear negative in signed 64-bit arithmetic and can be constructed from two 32-bit halves with `uint64_bits(high, low)`.
+
+On `create`, the wrapper checks the ABI major and dimensions before or alongside the C constructor so that a major version other than 1 returns `RGSADDLE_ABI_MISMATCH`, non-positive or overflowing dimensions return `RGSADDLE_SHAPE`, and invalid configuration values (such as negative temperature or non-monotonic `arcs`) return `RGSADDLE_INVALID_PARAMETER`.
+
+`pafi_handle%profile` and `ohtst_handle%curve` take assumed-shape 1D slices and pass the minimum slice length as `capacity`. When any slice is shorter than the stored series, the call returns `RGSADDLE_INVALID_PARAMETER` and sets the optional `written` output to the required length.
+
+## Handle ownership and finalization
+Each handle owns one opaque C session pointer and has a `final` subroutine:
+
+- Assignment (`b = a`) is overloaded on all four handle types and terminates with `error stop RGSADDLE_HANDLE_NOT_ASSIGNABLE` (exit code 17), preventing two handles from aliasing and double-freeing the same C session.
+- `call b%move_from(a)` frees any session currently held by `b`, transfers ownership from `a` to `b`, and leaves `a` empty. Self-move (`call a%move_from(a)`) is a no-op. Calling `create` on an already-live handle frees the old session first.
+- Calling a query or step method on an empty handle returns `RGSADDLE_NULL_BAND` for `band_handle` and `RGSADDLE_NULL_SESSION` for `minmode_handle`, `pafi_handle`, and `ohtst_handle`.
+- `call a%release()` frees the C session immediately and leaves `a` empty. Under Fortran 2008, local non-`save` variables of subroutines, functions, and `block` constructs run their finalizer on scope exit, whereas variables declared in the main `program` unit or with `save` are not finalized when the program exits; call `release()` explicitly in a main program if deterministic teardown is required.
+
+## Array layout and callbacks
+Position, energy, and gradient buffers on `band_handle` and `minmode_handle` (and `frames` on `pafi_handle%create`) are passed as contiguous `real(c_double)` storage. In C, band buffers are row-major `n_images` by `3 * n_atoms` (image stride `3 * n_atoms`) and PAFI frames are row-major `n_frames` by `n_dof` (frame stride `n_dof`). Because Fortran stores arrays in column-major order (the first subscript varies fastest in memory), placing coordinate subscripts first and the image or frame subscript last matches the C layout directly without transposing:
+
+```fortran
+type(band_handle) :: band
+type(pafi_handle) :: pafi
+real(c_double) :: positions(3, n_atoms, n_images)
+real(c_double) :: frames(n_dof, n_frames)
+
+! Atom a of image i occupies three contiguous doubles at positions(:, a, i).
+positions(:, a, i) = [x, y, z]
+status = band%create(bcfg, int(n_images, c_int64_t), int(n_atoms, c_int64_t), positions)
+
+! Frame k occupies n_dof contiguous doubles at frames(:, k).
+frames(:, k) = q(:)
+status = pafi%create(pcfg, int(n_frames, c_int64_t), int(n_dof, c_int64_t), frames)
+```
+
+Note that indices stored in C report and result structs (`rgsaddle_report_t%ci_index` and `rgsaddle_pafi_result_t%dividing`) are zero-based C indices: add `1` when indexing a 1-based Fortran array such as `positions(:, :, report%ci_index + 1)`.
+
+Surface callbacks are supported in two forms:
+
+1. *Native Fortran procedure pointers* (`step` and `run`), typed by the abstract interfaces `surface_proc` (for `band_handle` and `minmode_handle`) and `point_surface_proc` (for `pafi_handle` and `ohtst_handle`). For `surface_proc`, the trampoline passes the number of rows actually present in `positions`, `energies`, and `gradients` as `n_images`: when the C request sets `RGSADDLE_REQ_ONE_IMAGE`, `n_images` is `1` and `image` is the zero-based band index; on a batch evaluation, `image` is `-1`. A request whose buffer extent exceeds `huge(0)` returns `RGSADDLE_SHAPE` without invoking the callback.
+2. *Raw C function pointers* (`step_c` and `run_c`), accepting a `type(c_funptr)` bound with `bind(C)` that matches `rgsaddle_surface_fn` or `rgsaddle_point_surface_fn` from `include/rgsaddle.h`.
+
+On all eight `step`, `step_c`, `run`, and `run_c` methods, the `user` (`type(c_ptr)`) argument is optional; omitting `user` forwards `c_null_ptr`. On `step` and `step_c`, the `out` (`type(rgsaddle_report_t)`) argument is also optional.
+
+The Fortran trampolines pack the procedure pointer and caller `user` pointer into a stack-allocated box passed through the C `user` context of that call. No module-level state is used:
+
+- A surface or point callback can create and run nested `band_handle`, `minmode_handle`, `pafi_handle`, or `ohtst_handle` sessions without clobbering the outer callback or its `user` pointer.
+- `pafi_handle%run` and `ohtst_handle%run` invoke `point_surface_proc` concurrently from worker threads. Point callbacks must be free of unsynchronized shared writes and must carry the `recursive` prefix (required by `gfortran -fcheck=recursion` and `-fcheck=all`).
+- Every `surface_proc` and `point_surface_proc` signature declares the `user` dummy argument. Under `-Wall` or `-Wextra`, gfortran enables `-Wunused-dummy-argument` if `user` is untouched; unpack `user` with `c_f_pointer` when passing state, or check `c_associated(user)` when no state is expected.
+
+## Runnable band and minimum-mode example
+The host steps `band_handle` or `minmode_handle` in a loop until `report%status == RGSADDLE_STATUS_CONVERGED`, then reads back the geometry. Save the following program as `band_minmode_demo.f90`:
+
+```fortran
+module band_minmode_surfaces
+  use, intrinsic :: iso_c_binding
+  use rgsaddle, only: RGSADDLE_OK, RGSADDLE_INVALID_PARAMETER
+  implicit none
+contains
+  recursive integer(c_int) function double_well_3d(user, n_images, n_atoms, &
+      positions, energies, gradients, image) result(status)
+    type(c_ptr), value :: user
+    integer(c_int64_t), value :: n_images
+    integer(c_int64_t), value :: n_atoms
+    real(c_double), intent(in) :: positions(*)
+    real(c_double), intent(inout) :: energies(*)
+    real(c_double), intent(inout) :: gradients(*)
+    integer(c_int64_t), value :: image
+    integer :: i, base
+    real(c_double) :: x, y, z
+    if (c_associated(user) .or. n_atoms /= 1_c_int64_t .or. &
+        n_images < 1_c_int64_t .or. image < -1_c_int64_t) then
+      status = RGSADDLE_INVALID_PARAMETER
+      return
+    end if
+    do i = 1, int(n_images, kind=kind(0))
+      base = 3 * (i - 1)
+      x = positions(base + 1)
+      y = positions(base + 2)
+      z = positions(base + 3)
+      energies(i) = (x * x - 1.0_c_double) ** 2 + 2.0_c_double * (y * y + z * z)
+      gradients(base + 1) = 4.0_c_double * x * (x * x - 1.0_c_double)
+      gradients(base + 2) = 4.0_c_double * y
+      gradients(base + 3) = 4.0_c_double * z
+    end do
+    status = RGSADDLE_OK
+  end function double_well_3d
+end module band_minmode_surfaces
+
+program band_minmode_demo
+  use, intrinsic :: iso_c_binding
+  use rgsaddle
+  use band_minmode_surfaces
+  implicit none
+
+  integer, parameter :: n_images = 9
+  type(band_handle) :: band
+  type(rgsaddle_band_config_t) :: bcfg
+  type(rgsaddle_report_t) :: report
+  real(c_double) :: path(3, 1, n_images), t
+  type(minmode_handle) :: dimer
+  type(rgsaddle_minmode_config_t) :: mcfg
+  real(c_double) :: start(3), seed(3), saddle(3), mode(3)
+  procedure(surface_proc), pointer :: cb
+  integer(c_int) :: status
+  integer :: i, step, ci
+
+  do i = 1, n_images
+    t = real(i - 1, c_double) / real(n_images - 1, c_double)
+    path(1, 1, i) = -1.0_c_double + 2.0_c_double * t
+    path(2, 1, i) = 0.4_c_double * sin(acos(-1.0_c_double) * t)
+    path(3, 1, i) = 0.0_c_double
+  end do
+
+  call init_band_config(bcfg)
+  bcfg%force_tol = 1.0_c_double / 10000.0_c_double
+  bcfg%max_move = 0.1_c_double
+  bcfg%ci_trigger_force = 0.5_c_double
+
+  status = band%create(bcfg, int(n_images, c_int64_t), 1_c_int64_t, path)
+  if (status /= RGSADDLE_OK) stop 1
+  cb => double_well_3d
+  do step = 1, 4000
+    status = band%step(cb, out=report)
+    if (status /= RGSADDLE_OK) stop 2
+    if (report%status == RGSADDLE_STATUS_CONVERGED) exit
+  end do
+  if (report%status /= RGSADDLE_STATUS_CONVERGED) stop 3
+  status = band%positions(path)
+  if (status /= RGSADDLE_OK) stop 4
+  ci = int(report%ci_index, kind=kind(0)) + 1
+
+  start = [0.35_c_double, 0.20_c_double, -0.15_c_double]
+  seed = [0.8_c_double, 0.2_c_double, 0.1_c_double]
+  call init_minmode_config(mcfg, int(RGSADDLE_MINMODE_DIMER, c_int32_t))
+  mcfg%force_tol = 1.0_c_double / 1000.0_c_double
+  mcfg%max_move = 0.1_c_double
+  status = dimer%create(mcfg, 1_c_int64_t, start, seed)
+  if (status /= RGSADDLE_OK) stop 5
+  do step = 1, 4000
+    status = dimer%step(cb, out=report)
+    if (status /= RGSADDLE_OK) stop 6
+    if (report%status == RGSADDLE_STATUS_CONVERGED) exit
+  end do
+  if (report%status /= RGSADDLE_STATUS_CONVERGED) stop 7
+  status = dimer%position(saddle)
+  if (status /= RGSADDLE_OK) stop 8
+  status = dimer%mode(mode)
+  if (status /= RGSADDLE_OK) stop 9
+
+  write(*, '(a,1x,i0,1x,3f8.4,1x,a,1x,3f8.4,1x,a,1x,f6.4)') &
+    'ci=', ci, path(:, 1, ci), 'dimer=', saddle, 'mode_x=', abs(mode(1))
+  call band%release()
+  call dimer%release()
+end program band_minmode_demo
+```
+
+## Runnable PAFI and OH-TST example
+Both `pafi_handle` and `ohtst_handle` take a `point_surface_proc` callback (or `c_funptr` via `run_c`). Below, `double_well` runs with `user` omitted (checking `if (c_associated(user))`) while `quad_saddle` unpacks caller parameters through `c_f_pointer`, so both compile cleanly under `-Wall -Wextra`. Save the following program as `pafi_ohtst_demo.f90`:
+
+```fortran
+module demo_surfaces
+  use, intrinsic :: iso_c_binding
+  use rgsaddle, only: RGSADDLE_OK, RGSADDLE_INVALID_PARAMETER
+  implicit none
+
+  type :: saddle_params
+    real(c_double) :: transverse_k = 4.0_c_double
+  end type saddle_params
+
+contains
+  recursive integer(c_int) function double_well(user, n_dof, position, energy, gradient) result(status)
+    type(c_ptr), value :: user
+    integer(c_int64_t), value :: n_dof
+    real(c_double), intent(in) :: position(*)
+    real(c_double), intent(inout) :: energy
+    real(c_double), intent(inout) :: gradient(*)
+    real(c_double) :: x
+    if (c_associated(user) .or. n_dof /= 1_c_int64_t) then
+      status = RGSADDLE_INVALID_PARAMETER
+      return
+    end if
+    x = position(1)
+    energy = (1.0_c_double - x * x) ** 2
+    gradient(1) = -4.0_c_double * x * (1.0_c_double - x * x)
+    status = RGSADDLE_OK
+  end function double_well
+
+  recursive integer(c_int) function quad_saddle(user, n_dof, position, energy, gradient) result(status)
+    type(c_ptr), value :: user
+    integer(c_int64_t), value :: n_dof
+    real(c_double), intent(in) :: position(*)
+    real(c_double), intent(inout) :: energy
+    real(c_double), intent(inout) :: gradient(*)
+    type(saddle_params), pointer :: params
+    if (.not. c_associated(user) .or. n_dof /= 2_c_int64_t) then
+      status = RGSADDLE_INVALID_PARAMETER
+      return
+    end if
+    call c_f_pointer(user, params)
+    energy = 0.5_c_double * (-position(1) ** 2 + params%transverse_k * position(2) ** 2)
+    gradient(1) = -position(1)
+    gradient(2) = params%transverse_k * position(2)
+    status = RGSADDLE_OK
+  end function quad_saddle
+end module demo_surfaces
+
+program pafi_ohtst_demo
+  use, intrinsic :: iso_c_binding
+  use rgsaddle
+  use demo_surfaces
+  implicit none
+
+  integer, parameter :: n_frames = 41
+  type(pafi_handle) :: pafi
+  type(rgsaddle_pafi_config_t) :: pcfg
+  type(rgsaddle_pafi_result_t) :: pout
+  real(c_double) :: frames(n_frames), arcs(n_frames)
+  real(c_double) :: grad(n_frames), grad_err(n_frames), free_e(n_frames), free_err(n_frames)
+  integer(c_int64_t) :: written
+  integer(c_int) :: status, i
+  procedure(point_surface_proc), pointer :: cb
+
+  type(ohtst_handle) :: tx
+  type(rgsaddle_ohtst_config_t) :: ocfg
+  type(rgsaddle_ohtst_result_t) :: oout
+  type(saddle_params), target :: params
+  real(c_double) :: point(2), normal(2), t(32), kappa_t(32)
+
+  call init_pafi_config(pcfg)
+  pcfg%thermal = 0.02_c_double
+  pcfg%time_step = 0.01_c_double
+  pcfg%thermalize = 5_c_int64_t
+  pcfg%stride = 1_c_int64_t
+  pcfg%samples = 200_c_int64_t
+  ! A 1D path gives a deterministic series with 2.2 effective samples.
+  pcfg%blocks = 2_c_int64_t
+  pcfg%seed = 3_c_int64_t
+  pcfg%fix_com = 0_c_int32_t
+  pcfg%retain = 1_c_int64_t
+  pcfg%max_rounds = 1_c_int64_t
+
+  do i = 1, n_frames
+    frames(i) = -1.0_c_double + 2.0_c_double * real(i - 1, c_double) / real(n_frames - 1, c_double)
+    arcs(i) = 2.0_c_double * real(i - 1, c_double) / real(n_frames - 1, c_double)
+  end do
+
+  status = pafi%create(pcfg, int(n_frames, c_int64_t), 1_c_int64_t, frames, arcs)
+  if (status /= RGSADDLE_OK) stop 1
+  cb => double_well
+  status = pafi%run(cb)
+  if (status /= RGSADDLE_OK) stop 2
+  status = pafi%result(pout)
+  if (status /= RGSADDLE_OK) stop 3
+  status = pafi%profile(arcs, grad, grad_err, free_e, free_err, written)
+  if (status /= RGSADDLE_OK) stop 4
+
+  call init_ohtst_config(ocfg)
+  ocfg%thermal = 0.5_c_double
+  ocfg%shooting_friction = 1.5_c_double
+  ocfg%shooting_shots = 4096_c_int64_t
+  point = [0.0_c_double, 0.0_c_double]
+  normal = [1.0_c_double, 0.0_c_double]
+  status = tx%create(ocfg, 2_c_int64_t, point, normal)
+  if (status /= RGSADDLE_OK) stop 5
+  cb => quad_saddle
+  status = tx%run(cb, c_loc(params))
+  if (status /= RGSADDLE_OK) stop 6
+  status = tx%result(oout)
+  if (status /= RGSADDLE_OK) stop 7
+  status = tx%curve(t, kappa_t, written)
+  if (status /= RGSADDLE_OK) stop 8
+
+  write(*, '(a,1x,f8.5,1x,a,1x,f8.5)') 'barrier=', pout%barrier, 'kappa=', oout%kappa
+  call pafi%release()
+  call tx%release()
+end program pafi_ohtst_demo
+```
+
+Compile and run either example against the installed prefix. `-L` for the cargo library precedes `$(pkg-config --libs rgsaddle-fortran)`, which already appends `-lrgsaddle`:
+
+```sh
+PKG_CONFIG_PATH="$PWD/dist/lib/pkgconfig:$PWD/dist/share/pkgconfig" \
+  gfortran -std=f2008 -Wall -Wextra -fcheck=all \
+  $(pkg-config --cflags rgsaddle-fortran) \
+  pafi_ohtst_demo.f90 \
+  -Ltarget/debug -Wl,-rpath,"$PWD/target/debug" \
+  $(pkg-config --libs rgsaddle-fortran) \
+  -o pafi_ohtst_demo.x
+./pafi_ohtst_demo.x
+```
+
+`ci/fortran_abi.sh` runs both documented programs and the full `tests/fortran/` suite (NEB, per-image requests, dimer, Lanczos, PAFI 1D and 2D widening profiles, OH-TST aligned and tilted planes under BAOAB and GHMC, handle move/release/non-assignability, optional and forwarded `user` pointers on `step`, `step_c`, `run`, and `run_c`, and nested outer band, min-mode, PAFI, and OH-TST re-entrancy).
 
 # Use the headers from a meson project (`docs/orgmode/howto/meson.org`)
 
 > Consuming rgsaddle headers from Meson wrap-git or pkg-config
 
-The top-level `meson.build` gives a C or C++ project the rgsaddle headers: `rgsaddle.h`, `rgsaddle/session.hpp` and `rgsaddle/stencil.hpp`. It does not build the Rust library. The host links the library that `cargo build --features capi` or `cargo cinstall` produces, or loads it at run time. The headers are the hand-written contract, the same files cargo-c installs, so there is nothing to generate.
+The top-level `meson.build` gives a C or C++ project the rgsaddle headers: `rgsaddle.h`, `rgsaddle/session.hpp` and `rgsaddle/stencil.hpp`. By default it is headers only. The optional `-Dfortran=enabled` feature adds the Fortran 2008 wrappers documented in `howto/fortran`. The Rust library is still built by cargo; the host links that library (for example from `cargo build --features capi` or `cargo cinstall`) or loads it at run time. The headers are the hand-written contract, the same files cargo-c installs, so there is nothing to generate.
 
 The meson project is `rgsaddle`, and its version is the crate's. `tests/package_version.rs` fails when `meson.build` and `Cargo.toml` disagree. The dependency answers to two names, `rgsaddle-headers` and `rgsaddle`, and the variable `rgsaddle_headers_dep` holds it.
 
@@ -4297,7 +4671,7 @@ ART pushes along the seed until the curvature falls under `art_threshold` (defau
 
 `Stencil::band` checks the array and returns `BAND_PRESET_SEAM` (`band presets stay on feat/band-methods-zoom`, kept for compatibility) because band presets are not implemented in the stencil builder. Use `BandSession`, `AutoNeb`, or `OcinebSession` directly for a band search, and `BandConfig::zoom` or `SpringKind::EnergyWeighted` for zoom-NEB and energy-weighted springs. The chain, the mesh (remesh, insert, window), and the point controller are implemented.
 
-From C, `rgsaddle_stencil_config_new` takes the preset discriminant. Unknown keys return `RGSADDLE_INVALID_PARAMETER`. `rgsaddle_last_error` is thread-local. `rgsaddle_stencil_run` loops over `rgsaddle_stencil_step`. The report opens with `struct_size`. The older band and min-mode entries stay step-only; the stencil symbols were added at ABI minor 16 and remain additive under the current ABI minor 70.
+From C, `rgsaddle_stencil_config_new` takes the preset discriminant. Unknown keys return `RGSADDLE_INVALID_PARAMETER`. `rgsaddle_last_error` is thread-local. `rgsaddle_stencil_run` loops over `rgsaddle_stencil_step`. The report opens with `struct_size`. The older band and min-mode entries stay step-only; the stencil symbols were added at ABI minor 16 and remain additive under the current ABI minor 72.
 
 From Python, `rgsaddle.Stencil.point(x, preset="dimer")` takes a C-contiguous float64 vector. `step(surface)` releases the thread, and the surface callback re-attaches. `rgsaddle.ase.Point(atoms, preset="dimer").run(fmax, steps)` is an ASE `Optimizer` whose `step` is one stencil step. A second thread that enters the same handle raises `RuntimeError`.
 
@@ -5449,6 +5823,18 @@ The narrative for a session is the C and C++ how-to, not this list.
 - `rgsaddle_minmode_mode`. Purpose: Declared in include/rgsaddle.h. Parameters: the declaration. Units: the caller's.
 - `rgsaddle_minmode_reset`. Purpose: Clear optimizer/rotation history, carried curvature, and the centre cache. Parameters: the declaration. Units: the caller's.
 - `rgsaddle_minmode_free`. Purpose: Declared in include/rgsaddle.h. Parameters: the declaration. Units: the caller's.
+- `rgsaddle_pafi_create`. Purpose: Create a PAFI session from path frames. Parameters: the declaration. Units: the caller's.
+- `rgsaddle_pafi_set_config`. Purpose: Replace the PAFI configuration between runs. Parameters: the declaration. Units: the caller's.
+- `rgsaddle_pafi_run`. Purpose: Run PAFI and store the profile in the session. Parameters: the declaration. Units: the caller's.
+- `rgsaddle_pafi_result`. Purpose: Read the last PAFI barrier summary. Parameters: the declaration. Units: the caller's.
+- `rgsaddle_pafi_profile`. Purpose: Read the full stored profile. Parameters: the declaration. Units: the caller's.
+- `rgsaddle_pafi_free`. Purpose: Declared in include/rgsaddle.h. Parameters: the declaration. Units: the caller's.
+- `rgsaddle_ohtst_create`. Purpose: Create an OH-TST session on one dividing plane. Parameters: the declaration. Units: the caller's.
+- `rgsaddle_ohtst_set_config`. Purpose: Replace the OH-TST configuration between runs. Parameters: the declaration. Units: the caller's.
+- `rgsaddle_ohtst_run`. Purpose: Sample the plane, run transmission shooting, and store the result. Parameters: the declaration. Units: the caller's.
+- `rgsaddle_ohtst_result`. Purpose: Read the last OH-TST transmission summary. Parameters: the declaration. Units: the caller's.
+- `rgsaddle_ohtst_curve`. Purpose: Read the stored κ(t) curve. Parameters: the declaration. Units: the caller's.
+- `rgsaddle_ohtst_free`. Purpose: Declared in include/rgsaddle.h. Parameters: the declaration. Units: the caller's.
 - `rgsaddle_nichols_step`. Purpose: Nichols displacement from a spectrum of the mass-weighted energy Hessian. Parameters: the declaration. Units: the caller's.
 - `rgsaddle_prfo_step`. Purpose: Restricted-step partitioned RFO. Parameters: the declaration. Units: the caller's.
 - `rgsaddle_hessian_powell`. Purpose: Powell symmetric Broyden update of a Cartesian energy Hessian. Parameters: the declaration. Units: the caller's.
@@ -5631,6 +6017,8 @@ The narrative for a session is the C and C++ how-to, not this list.
 - `RgsaddleBand`. Purpose: Opaque session handle in include/rgsaddle.h.
 - `RgsaddleMinMode`. Purpose: Opaque session handle in include/rgsaddle.h.
 - `RgsaddleHyperplaneSampler`. Purpose: Opaque session handle in include/rgsaddle.h.
+- `RgsaddlePafi`. Purpose: Opaque session handle in include/rgsaddle.h.
+- `RgsaddleOhtst`. Purpose: Opaque session handle in include/rgsaddle.h.
 - `RgsaddleIndex1`. Purpose: Opaque session handle in include/rgsaddle.h.
 - `RgsaddleIrc`. Purpose: Opaque session handle in include/rgsaddle.h.
 - `RgsaddleSellaMin`. Purpose: Opaque session handle in include/rgsaddle.h.
@@ -5666,6 +6054,12 @@ The narrative for a session is the C and C++ how-to, not this list.
 - `rgsaddle_quickmin_t`. Purpose: Quick-min variants (rgmin QuickMinOptions).
 - `rgsaddle_minmode_config_t`. Purpose: Minimum-mode configuration.
 - `rgsaddle_artn_config_t`. Purpose: ART nouveau protocol controls, ABI minor 43.
+- `rgsaddle_pafi_config_t`. Purpose: PAFI configuration.
+- `rgsaddle_pafi_result_t`. Purpose: PAFI barrier summary after rgsaddle_pafi_run.
+- `rgsaddle_ohtst_integrator_t`. Purpose: OH-TST sample integrator kind for rgsaddle_ohtst_config_t: 0 BAOAB, 1 GHMC.
+- `rgsaddle_ohtst_counting_t`. Purpose: OH-TST trajectory counting kind for rgsaddle_ohtst_config_t: 0 final state, 1 first crossing.
+- `rgsaddle_ohtst_config_t`. Purpose: OH-TST configuration.
+- `rgsaddle_ohtst_result_t`. Purpose: OH-TST summary after rgsaddle_ohtst_run.
 - `rgsaddle_hess_update_t`. Purpose: C enum typedef in include/rgsaddle.h.
 - `rgsaddle_nichols_mode_t`. Purpose: C enum typedef in include/rgsaddle.h.
 - `rgsaddle_prfo_t`. Purpose: C enum typedef in include/rgsaddle.h.
@@ -5708,6 +6102,7 @@ The narrative for a session is the C and C++ how-to, not this list.
 - `rgsaddle_sample_hyperplane_fn`. Purpose: Callback typedef in include/rgsaddle.h.
 - `rgsaddle_surface_fn`. Purpose: Callback typedef in include/rgsaddle.h.
 - `rgsaddle_solid_surface_fn`. Purpose: Callback typedef in include/rgsaddle.h.
+- `rgsaddle_point_surface_fn`. Purpose: Point-surface callback used by PAFI and OH-TST handles.
 - `rgsaddle_hessian_fn`. Purpose: Callback typedef in include/rgsaddle.h.
 - `rgsaddle_hessian_at_fn`. Purpose: Geometry-aware Hessian action, ABI minor 69.
 - `rgsaddle_stencil_eval_fn`. Purpose: Callback typedef in include/rgsaddle.h.
@@ -5813,6 +6208,10 @@ The narrative for a session is the C and C++ how-to, not this list.
 - `RGSADDLE_QUICKMIN_RGMIN`. Purpose: Enumerator of `rgsaddle_quickmin_t`.
 - `RGSADDLE_QUICKMIN_EON`. Purpose: Enumerator of `rgsaddle_quickmin_t`.
 - `RGSADDLE_QUICKMIN_PER_ATOM`. Purpose: Enumerator of `rgsaddle_quickmin_t`.
+- `RGSADDLE_OHTST_INTEGRATOR_BAOAB`. Purpose: Enumerator of `rgsaddle_ohtst_integrator_t`.
+- `RGSADDLE_OHTST_INTEGRATOR_GHMC`. Purpose: Enumerator of `rgsaddle_ohtst_integrator_t`.
+- `RGSADDLE_OHTST_COUNT_FINAL`. Purpose: Enumerator of `rgsaddle_ohtst_counting_t`.
+- `RGSADDLE_OHTST_COUNT_FIRST_CROSSING`. Purpose: Enumerator of `rgsaddle_ohtst_counting_t`.
 - `RGSADDLE_HESS_POWELL`. Purpose: Enumerator of `rgsaddle_hess_update_t`.
 - `RGSADDLE_HESS_BOFILL`. Purpose: Enumerator of `rgsaddle_hess_update_t`.
 - `RGSADDLE_NICHOLS_MINIMIZE`. Purpose: Enumerator of `rgsaddle_nichols_mode_t`.
@@ -5999,8 +6398,8 @@ They import optbench and take a checkout plus a long run, so they are not part o
 
 A git dependency names a full 40-character `rev`, never a `tag` or `branch`, with the exact version of the crate at that commit, such as `version = "=0.5.2"`.
 Cargo keys a git source by its reference, so a dependent that pins the same commit another way locks a second copy.
-`ci/consumer` is such a dependent: it takes this checkout by path and pins linkcell, rgmin and rgpot-core by rev.
-Bump its revs together with `Cargo.toml`.
+`ci/consumer` is such a dependent: it takes this checkout by path and pins linkcell, minimage, rgmin, and rgpot-core from crates.io. The rgpot-core pin is the crates.io version `"=3.7.0"`.
+Bump its version pins together with `Cargo.toml`.
 The CI test job runs the check and compiles the consumer:
 
 ```sh
@@ -6094,12 +6493,12 @@ towncrier build --version <version>
 ## Release to crates.io
 A pushed `v*` tag starts `publish.yml` on the tagged commit.
 The workflow checks out the tag, obtains a crates.io token through `rust-lang/crates-io-auth-action`, and runs `cargo publish --locked --no-verify -p rgsaddle`.
-`--no-verify` stays on because the git-pinned `rgmin` dependency in `Cargo.toml` fails `cargo package`: the packaged manifest cannot fetch that git source the way a local checkout does.
-Free-end bands need `LevelSetConstraint`, which is not yet in a published crates.io release, so `Cargo.toml` and `ci/consumer/Cargo.toml` keep `rgmin` pinned by git revision with `version = "=0.7.0"` until a crates.io release carries the symbol.
-Do not drop `--no-verify` without either switching to that release or changing how the dependency is specified.
+`--no-verify` stays on because `cargo package --locked` fails on the git dev-dependency `rgpot-pair` at rev `20c58fe5a2859cd0a79a3e06d64d567f96d0ccbe`: packaging reports that no matching package named `rgpot-pair` was found on the crates.io index.
+`rgmin` 0.8.0 on crates.io exports `LevelSetConstraint` and `Solver::set_level_set`, so `Cargo.toml` and `ci/consumer/Cargo.toml` pin `rgmin = "=0.8.0"` from crates.io.
+Do not drop `--no-verify` while a git pin remains.
 
 Before tagging, run the MSRV test line above, bump versions as below, and collect the changelog.
-On the maintainer machine, `cargo package --locked -p rgsaddle` still fails for the pin; rely on CI publish or build from the git checkout.
+On the maintainer machine, `cargo package --locked -p rgsaddle` still fails on that `rgpot-pair` git pin; rely on CI publish or build from the git checkout.
 
 ## Release to PyPI
 A `v*` tag publishes the Python package to PyPI through `pypi.yml`; the crate upload is the crates.io workflow above.

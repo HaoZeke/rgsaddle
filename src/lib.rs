@@ -59,6 +59,15 @@
 #[macro_use]
 mod config;
 
+// `src/capi/pafi_ohtst.rs` calls `crate::pafi` and `crate::ohtst`.
+// `ohtst` calls `crate::bennett`. These modules are not re-exported.
+#[cfg(feature = "capi")]
+mod bennett;
+#[cfg(feature = "capi")]
+mod ohtst;
+#[cfg(feature = "capi")]
+mod pafi;
+
 pub mod arc_path;
 pub mod art;
 pub mod autoneb;

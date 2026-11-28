@@ -48,6 +48,7 @@ rgsaddle is system-agnostic and unit-agnostic: surfaces supply energies, gradien
 - [Choose a path initializer](https://omnipotentrpc.github.io/rgsaddle/howto/path-initialization.html): Choosing linear, IDPP, or TRICS path initializers across NEB, AutoNEB, and C (`docs/orgmode/howto/path-initialization.org`)
 - [Read a molecular frame](https://omnipotentrpc.github.io/rgsaddle/howto/io.html): Reading and writing CON frames and restart bands (`docs/orgmode/howto/io.org`)
 - [Use the C and C++ interfaces](https://omnipotentrpc.github.io/rgsaddle/howto/c-abi.html): Stepping bands, minimum-mode sessions, Sella, IRC, and strings from C and C++ (`docs/orgmode/howto/c-abi.org`)
+- [Use the Fortran bindings](https://omnipotentrpc.github.io/rgsaddle/howto/fortran.html): Fortran 2008 module for the band, minimum-mode, PAFI, and OH-TST C ABI (`docs/orgmode/howto/fortran.org`)
 - [Use the headers from a meson project](https://omnipotentrpc.github.io/rgsaddle/howto/meson.html): Consuming rgsaddle headers from Meson wrap-git or pkg-config (`docs/orgmode/howto/meson.org`)
 - [Python package](https://omnipotentrpc.github.io/rgsaddle/howto/python.html): Python nanobind surface, SurfaceAdapter, and ASE drop-in classes (`docs/orgmode/howto/python.org`)
 - [Drive an ASE band with NEBOptimizer](https://omnipotentrpc.github.io/rgsaddle/howto/neb-optimizer.html): Drive an ASE NEB band with NEBOptimizer, the ODE12r step and the fixed step (`docs/orgmode/howto/neb-optimizer.org`)

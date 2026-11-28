@@ -65,6 +65,7 @@ SECTIONS: list[tuple[str, list[tuple[str, str]]]] = [
             ("howto/path-initialization.org", "Choosing linear, IDPP, or TRICS path initializers across NEB, AutoNEB, and C"),
             ("howto/io.org", "Reading and writing CON frames and restart bands"),
             ("howto/c-abi.org", "Stepping bands, minimum-mode sessions, Sella, IRC, and strings from C and C++"),
+            ("howto/fortran.org", "Fortran 2008 module for the band, minimum-mode, PAFI, and OH-TST C ABI"),
             ("howto/meson.org", "Consuming rgsaddle headers from Meson wrap-git or pkg-config"),
             ("howto/python.org", "Python nanobind surface, SurfaceAdapter, and ASE drop-in classes"),
             (

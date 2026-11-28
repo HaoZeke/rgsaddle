@@ -88,6 +88,7 @@ while report.status != BandStatus::Converged {
    howto/io
    howto/c-abi
    howto/meson
+   howto/fortran
    howto/python
    howto/neb-optimizer
    howto/migrate
