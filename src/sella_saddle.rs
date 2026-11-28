@@ -15,7 +15,7 @@ use rgmin::vecops::{Vector, axpy, dot, vdot, vnrm2};
 
 use crate::constraints::Constraints;
 use crate::error::SaddleError;
-use crate::geom::{SellaGeom, TrustSchedule, trust_update};
+use crate::geom::{SellaGeom, TrustSchedule, accepted_trust};
 use crate::minmode::PointSurface;
 use crate::pes::CartesianPes;
 use crate::pes_internal::{CellCartesianPes, CellInternalPes, InternalPes, SellaPes};
@@ -127,6 +127,17 @@ impl Default for SellaSaddleConfig {
             small_system_atom_ceiling: true,
         }
     }
+}
+
+/// Model state a rejected trial puts back. The Hessian product and the
+/// free diagonalization both write this before the prediction is known.
+struct TrialModel {
+    hessian: Option<Array2<f64>>,
+    update: Option<crate::HessUpdate>,
+    hvp_started: bool,
+    hvp_since: i32,
+    steps_since_diag: usize,
+    ritz_v: Option<Array2<f64>>,
 }
 
 /// Which per-atom bound a Cartesian step carries.
@@ -747,6 +758,40 @@ impl SellaSaddleSession {
         }
     }
 
+    /// Copy the Hessian product bookkeeping before a trial can change it.
+    fn trial_model(&self) -> TrialModel {
+        let (hessian, update) = match &self.pes {
+            SellaPes::Cartesian(pes) => (
+                Some(pes.hessian().hessian().to_owned()),
+                Some(pes.update_kind()),
+            ),
+            SellaPes::Internal(_) | SellaPes::Cell(_) | SellaPes::CellInternal(_) => (None, None),
+        };
+        TrialModel {
+            hessian,
+            update,
+            hvp_started: self.hvp_started,
+            hvp_since: self.hvp_since,
+            steps_since_diag: self.steps_since_diag,
+            ritz_v: self.ritz_v.clone(),
+        }
+    }
+
+    /// Put back [`Self::trial_model`] when the trial returns before the kick.
+    fn restore_trial(&mut self, saved: &TrialModel) -> Result<(), SaddleError> {
+        if let (Some(hessian), Some(update)) = (&saved.hessian, saved.update)
+            && let SellaPes::Cartesian(pes) = &mut self.pes
+        {
+            pes.install_hessian(hessian.clone())?;
+            pes.set_update(update);
+        }
+        self.hvp_started = saved.hvp_started;
+        self.hvp_since = saved.hvp_since;
+        self.steps_since_diag = saved.steps_since_diag;
+        self.ritz_v = saved.ritz_v.clone();
+        Ok(())
+    }
+
     fn step_cartesian<S: PointSurface>(
         &mut self,
         surface: &S,
@@ -787,7 +832,13 @@ impl SellaSaddleSession {
             g_free = crate::geom::u_t_vec(&u, &g_r);
             h_free = crate::geom::u_t_h_u(&u, pes.hessian().hessian());
         }
-        self.maybe_hvp_diag(surface, &x, gradient.view(), &u, &g_free, &h_free)?;
+        // The product installs a Hessian and marks `hvp_started` before the
+        // prediction is known. A rejected trial puts that model back.
+        let saved = self.trial_model();
+        if let Err(err) = self.maybe_hvp_diag(surface, &x, gradient.view(), &u, &g_free, &h_free) {
+            self.restore_trial(&saved)?;
+            return Err(err);
+        }
         let h_free = {
             let pes = match &self.pes {
                 SellaPes::Cartesian(p) => p,
@@ -798,16 +849,18 @@ impl SellaSaddleSession {
             crate::geom::u_t_h_u(&u, pes.hessian().hessian())
         };
         let vg = Vector::from_host(g_r.clone());
-        let (evals, evecs) = crate::eigensolve::exact_eigh(h_free.view())?;
+        let (evals, evecs) = match crate::eigensolve::exact_eigh(h_free.view()) {
+            Ok(pair) => pair,
+            Err(err) => {
+                self.restore_trial(&saved)?;
+                return Err(err);
+            }
+        };
         let ceiling = self.atom_ceiling();
         let cap_active = ceiling != AtomCeiling::Off;
         let atom_delta = match ceiling {
             AtomCeiling::Alone => self.atom_delta.min(self.delta),
             AtomCeiling::Off | AtomCeiling::OverEuclidean => self.atom_delta,
-        };
-        let pes = match &mut self.pes {
-            SellaPes::Cartesian(p) => p,
-            SellaPes::Internal(_) | SellaPes::Cell(_) | SellaPes::CellInternal(_) => unreachable!(),
         };
         let order = self.config.order.max(1);
         let basis = CartesianPrfo {
@@ -839,7 +892,13 @@ impl SellaSaddleSession {
             };
             let mut s = crate::geom::u_vec(&u, &s_free);
             s = self.geom.project(&x, &s);
-            s = self.config.restricted.clip_cartesian(&s, self.delta)?;
+            s = match self.config.restricted.clip_cartesian(&s, self.delta) {
+                Ok(clipped) => clipped,
+                Err(err) => {
+                    self.restore_trial(&saved)?;
+                    return Err(err);
+                }
+            };
             if cap_active && crate::restricted::ras_cons(&s) > atom_delta {
                 // A uniform scale of the full P-RFO step keeps a bad ratio of
                 // uphill to downhill components. Sella's restricted atomic step
@@ -857,41 +916,67 @@ impl SellaSaddleSession {
         let x1 = self.geom.retract(&x, &s);
         let s1 = self.geom.transport(&x, &x1, &s);
         if !s1.iter().all(|v| v.is_finite()) {
+            self.restore_trial(&saved)?;
             return Err(SaddleError::NonFinite("sella transport"));
         }
         let mut d = x1;
         axpy(-1.0, x.view(), &mut d);
         let e0 = energy;
-        let hs = pes.hessian().hessian().dot(&s);
+        let hs = {
+            let pes = match &self.pes {
+                SellaPes::Cartesian(p) => p,
+                SellaPes::Internal(_) | SellaPes::Cell(_) | SellaPes::CellInternal(_) => {
+                    unreachable!()
+                }
+            };
+            pes.hessian().hessian().dot(&s)
+        };
         let pred = vdot(&vg, &vs) + 0.5 * dot(s.view(), hs.view());
+        // The transport check above returns before any kick. Reject a
+        // non-finite model prediction the same way: `kick_from` would
+        // already have moved the point and written the secant pair.
+        // Both returns put the Hessian product state back, so the next
+        // step matches a session that has not tried this one.
+        if !pred.is_finite() {
+            self.restore_trial(&saved)?;
+            return Err(SaddleError::NonFinite("sella prediction"));
+        }
+        let pes = match &mut self.pes {
+            SellaPes::Cartesian(p) => p,
+            SellaPes::Internal(_) | SellaPes::Cell(_) | SellaPes::CellInternal(_) => unreachable!(),
+        };
         let (energy, g1) = pes.kick_from(surface, d.view(), gradient.view())?;
         let x_new = pes.position().to_owned();
         let g1_r = self.geom.egrad2rgrad(&x_new, &g1);
         let max_force = self.config.force_gate.value(g1_r.view());
-        if pred.abs() >= 1e-14 {
-            self.rho = (energy - e0) / pred;
-            if cap_active {
-                self.atom_delta = trust_update(
-                    atom_delta,
-                    pred,
-                    energy - e0,
-                    crate::restricted::ras_cons(&s),
-                    &self.config.schedule(),
-                );
-                if ceiling == AtomCeiling::Alone {
-                    self.atom_delta = self.atom_delta.min(self.delta);
-                }
+        if cap_active {
+            // The trial step already used the Alone ceiling. A prediction
+            // below 1e-14 makes `accepted_trust` return the radius it was
+            // given, so pass the stored atom radius and leave it alone.
+            // The ceiling is stored only when that gate passes.
+            let trust_radius = if ceiling == AtomCeiling::Alone && pred.abs() < 1e-14 {
+                self.atom_delta
             } else {
-                self.delta = trust_update(
-                    self.delta,
-                    pred,
-                    energy - e0,
-                    self.config.restricted.step_magnitude(&s),
-                    &self.config.schedule(),
-                );
+                atom_delta
+            };
+            (self.rho, self.atom_delta) = accepted_trust(
+                trust_radius,
+                pred,
+                energy - e0,
+                crate::restricted::ras_cons(&s),
+                &self.config.schedule(),
+            );
+            if pred.abs() >= 1e-14 && ceiling == AtomCeiling::Alone {
+                self.atom_delta = self.atom_delta.min(self.delta);
             }
         } else {
-            self.rho = 1.0;
+            (self.rho, self.delta) = accepted_trust(
+                self.delta,
+                pred,
+                energy - e0,
+                self.config.restricted.step_magnitude(&s),
+                &self.config.schedule(),
+            );
         }
         Ok(SellaSaddleReport {
             energy,
@@ -973,18 +1058,29 @@ impl SellaSaddleSession {
             h = pes.hessian().hessian().to_owned();
         }
         self.config.restricted.refuse_internal()?;
+        let saved = self.trial_model();
         let vg = Vector::from_host(g_int.clone());
-        let (evals, evecs) = self.diag_free(&h)?;
-        let pes = match &mut self.pes {
-            SellaPes::Internal(p) => p,
-            SellaPes::Cartesian(_) | SellaPes::Cell(_) | SellaPes::CellInternal(_) => {
-                unreachable!()
+        let (evals, evecs) = match self.diag_free(&h) {
+            Ok(pair) => pair,
+            Err(err) => {
+                self.restore_trial(&saved)?;
+                return Err(err);
             }
         };
+        let weights = if self.config.restricted == crate::RestrictedKind::MaxInternalStep {
+            let pes = match &self.pes {
+                SellaPes::Internal(p) => p,
+                SellaPes::Cartesian(_) | SellaPes::Cell(_) | SellaPes::CellInternal(_) => {
+                    unreachable!()
+                }
+            };
+            Some(crate::restricted::weights_for_equalities(pes.chart()))
+        } else {
+            None
+        };
         let mut s = prfo_trust_region(&evals, &evecs, &g_int, self.config.order.max(1), self.delta);
-        if self.config.restricted == crate::RestrictedKind::MaxInternalStep {
-            let w = crate::restricted::weights_for_equalities(pes.chart());
-            s = crate::mis_clip(&s, &w, self.delta);
+        if let Some(w) = weights.as_ref() {
+            s = crate::mis_clip(&s, w, self.delta);
         }
         let sn = vnrm2(&Vector::from_host(s.clone()));
         if sn > self.delta && sn > 0.0 {
@@ -994,20 +1090,29 @@ impl SellaSaddleSession {
         let e0 = energy;
         let hs = h.dot(&s);
         let pred = vdot(&vg, &vs) + 0.5 * dot(s.view(), hs.view());
+        // Reject a non-finite model prediction before the kick. The kick
+        // would already have moved the point and written the secant pair.
+        // `diag_free` has already moved the iteration counter and may have
+        // stored `ritz_v`; put both back with the rest of the trial.
+        if !pred.is_finite() {
+            self.restore_trial(&saved)?;
+            return Err(SaddleError::NonFinite("sella prediction"));
+        }
+        let pes = match &mut self.pes {
+            SellaPes::Internal(p) => p,
+            SellaPes::Cartesian(_) | SellaPes::Cell(_) | SellaPes::CellInternal(_) => {
+                unreachable!()
+            }
+        };
         let (energy, g1) = pes.kick(surface, s.view())?;
         let max_force = self.config.force_gate.value(g1.view());
-        if pred.abs() >= 1e-14 {
-            self.rho = (energy - e0) / pred;
-            self.delta = trust_update(
-                self.delta,
-                pred,
-                energy - e0,
-                self.config.restricted.step_magnitude(&s),
-                &self.config.schedule(),
-            );
-        } else {
-            self.rho = 1.0;
-        }
+        (self.rho, self.delta) = accepted_trust(
+            self.delta,
+            pred,
+            energy - e0,
+            self.config.restricted.step_magnitude(&s),
+            &self.config.schedule(),
+        );
         Ok(SellaSaddleReport {
             energy,
             max_force,
@@ -1054,12 +1159,13 @@ impl SellaSaddleSession {
             g_p = pes.packed_grad(surface, g.view())?;
             h = pes.hessian().hessian().to_owned();
         }
+        let saved = self.trial_model();
         let vg = Vector::from_host(g_p.clone());
-        let (evals, evecs) = self.diag_free(&h)?;
-        let pes = match &mut self.pes {
-            SellaPes::Cell(p) => p,
-            SellaPes::Cartesian(_) | SellaPes::Internal(_) | SellaPes::CellInternal(_) => {
-                unreachable!()
+        let (evals, evecs) = match self.diag_free(&h) {
+            Ok(pair) => pair,
+            Err(err) => {
+                self.restore_trial(&saved)?;
+                return Err(err);
             }
         };
         let order = self.config.order.max(1);
@@ -1073,11 +1179,29 @@ impl SellaSaddleSession {
         } else {
             prfo_trust_region(&evals, &evecs, &g_p, order, self.delta)
         };
-        s = self.config.restricted.clip_cartesian(&s, self.delta)?;
+        s = match self.config.restricted.clip_cartesian(&s, self.delta) {
+            Ok(clipped) => clipped,
+            Err(err) => {
+                self.restore_trial(&saved)?;
+                return Err(err);
+            }
+        };
         let vs = Vector::from_host(s.clone());
         let e0 = energy;
         let hs = h.dot(&s);
         let pred = vdot(&vg, &vs) + 0.5 * dot(s.view(), hs.view());
+        // A non-finite prediction must not kick. `diag_free` has already
+        // advanced its counter; put that state back.
+        if !pred.is_finite() {
+            self.restore_trial(&saved)?;
+            return Err(SaddleError::NonFinite("sella prediction"));
+        }
+        let pes = match &mut self.pes {
+            SellaPes::Cell(p) => p,
+            SellaPes::Cartesian(_) | SellaPes::Internal(_) | SellaPes::CellInternal(_) => {
+                unreachable!()
+            }
+        };
         let (energy, g1p) = pes.kick_packed(surface, s.view())?;
         let n = x.len();
         let mut g1_cart = Array1::zeros(n);
@@ -1085,18 +1209,13 @@ impl SellaSaddleSession {
             g1_cart[i] = g1p[i];
         }
         let max_force = self.config.force_gate.value(g1_cart.view());
-        if pred.abs() >= 1e-14 {
-            self.rho = (energy - e0) / pred;
-            self.delta = trust_update(
-                self.delta,
-                pred,
-                energy - e0,
-                self.config.restricted.step_magnitude(&s),
-                &self.config.schedule(),
-            );
-        } else {
-            self.rho = 1.0;
-        }
+        (self.rho, self.delta) = accepted_trust(
+            self.delta,
+            pred,
+            energy - e0,
+            self.config.restricted.step_magnitude(&s),
+            &self.config.schedule(),
+        );
         Ok(SellaSaddleReport {
             energy,
             max_force,
@@ -1144,17 +1263,30 @@ impl SellaSaddleSession {
             nint = pes.internals().n_int();
         }
         self.config.restricted.refuse_internal()?;
+        let saved = self.trial_model();
         let vg = Vector::from_host(g_p.clone());
-        let (evals, evecs) = self.diag_free(&h)?;
-        let pes = match &mut self.pes {
-            SellaPes::CellInternal(p) => p,
-            _ => unreachable!(),
+        let (evals, evecs) = match self.diag_free(&h) {
+            Ok(pair) => pair,
+            Err(err) => {
+                self.restore_trial(&saved)?;
+                return Err(err);
+            }
+        };
+        let weights = if self.config.restricted == crate::RestrictedKind::MaxInternalStep {
+            let pes = match &self.pes {
+                SellaPes::CellInternal(p) => p,
+                _ => unreachable!(),
+            };
+            Some(crate::restricted::weights_for_equalities(
+                pes.internals().chart(),
+            ))
+        } else {
+            None
         };
         let mut s = prfo_trust_region(&evals, &evecs, &g_p, self.config.order.max(1), self.delta);
-        if self.config.restricted == crate::RestrictedKind::MaxInternalStep {
-            let w = crate::restricted::weights_for_equalities(pes.internals().chart());
+        if let Some(w) = weights.as_ref() {
             let dq = s.slice(s![..nint]).to_owned();
-            let clipped = crate::mis_clip(&dq, &w, self.delta);
+            let clipped = crate::mis_clip(&dq, w, self.delta);
             for i in 0..nint {
                 s[i] = clipped[i];
             }
@@ -1167,21 +1299,26 @@ impl SellaSaddleSession {
         let e0 = energy;
         let hs = h.dot(&s);
         let pred = vdot(&vg, &vs) + 0.5 * dot(s.view(), hs.view());
+        // A non-finite prediction must not kick. `diag_free` has already
+        // advanced its counter; put that state back.
+        if !pred.is_finite() {
+            self.restore_trial(&saved)?;
+            return Err(SaddleError::NonFinite("sella prediction"));
+        }
+        let pes = match &mut self.pes {
+            SellaPes::CellInternal(p) => p,
+            _ => unreachable!(),
+        };
         let (energy, _) = pes.kick_packed(surface, s.view())?;
         let (_, g1) = surface.eval_in_cell(pes.position(), &pes.cell9())?;
         let max_force = self.config.force_gate.value(g1.view());
-        if pred.abs() >= 1e-14 {
-            self.rho = (energy - e0) / pred;
-            self.delta = trust_update(
-                self.delta,
-                pred,
-                energy - e0,
-                self.config.restricted.step_magnitude(&s),
-                &self.config.schedule(),
-            );
-        } else {
-            self.rho = 1.0;
-        }
+        (self.rho, self.delta) = accepted_trust(
+            self.delta,
+            pred,
+            energy - e0,
+            self.config.restricted.step_magnitude(&s),
+            &self.config.schedule(),
+        );
         Ok(SellaSaddleReport {
             energy,
             max_force,

@@ -277,6 +277,35 @@ pub fn trust_update(
     }
 }
 
+/// Ratio and radius the Sella sessions store after one trial.
+///
+/// A finite prediction whose absolute value is below `1e-14` reports
+/// ratio 1 and leaves `radius` unchanged. Otherwise the ratio is
+/// `actual / predicted` and the radius is [`trust_update`] of the same
+/// pair. A non-finite prediction reports ratio 0 and leaves `radius`
+/// unchanged: `f64::NAN` fails the absolute-value comparison, so it is
+/// not treated as the small-prediction case. The Sella steps refuse a
+/// non-finite prediction before they call this function.
+pub(crate) fn accepted_trust(
+    radius: f64,
+    predicted: f64,
+    actual: f64,
+    step_norm: f64,
+    sch: &TrustSchedule,
+) -> (f64, f64) {
+    if !predicted.is_finite() {
+        return (0.0, radius);
+    }
+    if predicted.abs() >= 1e-14 {
+        (
+            actual / predicted,
+            trust_update(radius, predicted, actual, step_norm, sch),
+        )
+    } else {
+        (1.0, radius)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -342,5 +371,15 @@ mod tests {
             trust_update(0.2, 1e-15, 3.0, 0.2, &sch).to_bits(),
             0.2_f64.to_bits()
         );
+    }
+
+    #[test]
+    fn accepted_trust_keeps_a_non_finite_prediction_off_ratio_one() {
+        let sch = TrustSchedule::saddle();
+        for predicted in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+            let (rho, radius) = accepted_trust(0.4, predicted, 1.0, 0.2, &sch);
+            assert_eq!(rho.to_bits(), 0.0_f64.to_bits());
+            assert_eq!(radius.to_bits(), 0.4_f64.to_bits());
+        }
     }
 }
