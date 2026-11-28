@@ -497,9 +497,9 @@ fn mass_maps_round_trip_and_the_weighted_hessian_is_symmetric() {
     for index in 0..6 {
         columns.push(weighted_column(&surface, index, 6));
     }
-    for row in 0..6 {
-        for column in 0..6 {
-            assert_eq!(columns[column][row], columns[row][column]);
+    for (row, of_row) in columns.iter().enumerate() {
+        for (column, of_column) in columns.iter().enumerate() {
+            assert_eq!(of_column[row], of_row[column]);
         }
     }
     assert_eq!(columns[0][3], columns[3][0]);
