@@ -249,6 +249,7 @@ impl ModelClimb {
 /// call it was before, so the 9-dof triangle fixtures of the climb tests
 /// keep Jacobi. LJ38, a Pt-island image, and the 40-wide
 /// `wide_ts_bfgs_matches_jacobi` model take faer.
+#[cfg(feature = "faer")]
 const TS_BFGS_JACOBI_LIMIT: usize = 32;
 
 #[cfg(all(test, feature = "faer"))]
@@ -260,7 +261,7 @@ thread_local! {
 ///
 /// `|B| s` is the action of the model with every eigenvalue replaced
 /// by its absolute value, so a negative mode is not forced positive.
-/// A model wider than [`TS_BFGS_JACOBI_LIMIT`] takes that spectrum from
+/// A model wider than `TS_BFGS_JACOBI_LIMIT` takes that spectrum from
 /// faer's symmetric tridiagonal eigensolver. A narrower model, and a
 /// faer failure, keep [`rgmin::ts_bfgs_update`]. The rank-2 update is
 /// the one rgmin applies.
