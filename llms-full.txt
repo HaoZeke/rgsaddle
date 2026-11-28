@@ -249,7 +249,7 @@ Call `reset` after any model update. That is the documented boundary. A host tha
 The hosted [Rust API reference](https://docs.rs/rgsaddle) includes the default solver, C ABI, OH-TST, and readcon interfaces.
 `cargo doc --no-deps --features capi,ohtst,readcon-db --open` builds these pages from a checkout.
 The `lammps` feature adds the LAMMPS adapter to a local documentation build.
-Runnable examples open `BandSession`, `AutoNeb`, `OcinebSession`, `MinModeSession`, `Index1Session`, `IndexKSession`, `SolidDimer`, `SolidNeb`, `Stencil` and the `ohtst` module, and, with `--features capi`, the C band, min-mode and stencil handles.
+Runnable examples open `BandSession`, `AutoNeb`, `OcinebSession`, `MinModeSession`, `Index1Session`, `IndexKSession`, `SolidDimer`, `SolidNeb` and `Stencil`, and, with `--features capi`, the C band, min-mode and stencil handles.
 `cargo test --doc` runs them.
 Every public configuration struct is non-exhaustive.
 Start from `Default` or the type's named constructor and chain the `with_*` setters, as in `BandConfig::default().with_force_tol(1e-3)`.
@@ -6063,8 +6063,6 @@ sphinx-build -b linkcheck -n -W --keep-going docs/source docs/build/linkcheck
 
 The API documentation builds with every rustdoc warning denied on each feature set CI tests, and once with private items.
 A public doc that links a private item, a broken or redundant intra-doc link, a bare URL or unclosed HTML fails the CI test job.
-The crate overview links the optional `ohtst` module only when that feature is enabled.
-A default-feature build names the module and the `ohtst` feature in code font, because the module is not compiled.
 Each entry point opens with an example on a small analytic surface, which `cargo test` runs.
 
 ```sh

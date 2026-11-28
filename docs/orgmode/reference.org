@@ -5,7 +5,7 @@
 The hosted [[https://docs.rs/rgsaddle][Rust API reference]] includes the default solver, C ABI, OH-TST, and readcon interfaces.
 =cargo doc --no-deps --features capi,ohtst,readcon-db --open= builds these pages from a checkout.
 The =lammps= feature adds the LAMMPS adapter to a local documentation build.
-Runnable examples open =BandSession=, =AutoNeb=, =OcinebSession=, =MinModeSession=, =Index1Session=, =IndexKSession=, =SolidDimer=, =SolidNeb=, =Stencil= and the =ohtst= module, and, with =--features capi=, the C band, min-mode and stencil handles.
+Runnable examples open =BandSession=, =AutoNeb=, =OcinebSession=, =MinModeSession=, =Index1Session=, =IndexKSession=, =SolidDimer=, =SolidNeb= and =Stencil=, and, with =--features capi=, the C band, min-mode and stencil handles.
 =cargo test --doc= runs them.
 Every public configuration struct is non-exhaustive.
 Start from =Default= or the type's named constructor and chain the =with_*= setters, as in =BandConfig::default().with_force_tol(1e-3)=.
