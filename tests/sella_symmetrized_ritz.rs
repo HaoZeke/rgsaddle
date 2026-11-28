@@ -72,20 +72,21 @@ fn walk(symmetrized: Option<bool>) -> (Vec<usize>, Array1<f64>) {
 }
 
 /// Bits of the four-step walk with the default config and the atom
-/// ceiling off, recorded before either option existed.
+/// ceiling off. Recorded before either option existed and refreshed when
+/// rgmin c0ad19f1 normalized the rigid-motion candidates.
 const DEFAULT_BITS: [u64; 12] = [
-    0xbfff7a56b3b9309e,
-    0xbfec29aa047b94c8,
-    0xbfa8f3f517a51bc9,
-    0x3fecdce5b34f0ac0,
-    0x3fe15c67823c9e6c,
-    0x3fa1bca4339c305c,
-    0x3fe709b76c7b6199,
-    0x3fd43e6e43dc47b6,
-    0x3fbdb120d09b1650,
-    0x3fe0d09fa3d0eaba,
-    0x3fc87abcdd6c3fe7,
-    0x3fadc094618b10c0,
+    0xbfff7a56b3b931ca,
+    0xbfec29aa047b91d6,
+    0xbfa8f3f517a50463,
+    0x3fecdce5b34f0b88,
+    0x3fe15c67823c9d9f,
+    0x3fa1bca4339c3692,
+    0x3fe709b76c7b62f8,
+    0x3fd43e6e43dc4971,
+    0x3fbdb120d09aff11,
+    0x3fe0d09fa3d0eae8,
+    0x3fc87abcdd6c33dd,
+    0x3fadc094618b21a3,
 ];
 
 #[test]
