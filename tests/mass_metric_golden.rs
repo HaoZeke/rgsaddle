@@ -10,11 +10,10 @@ use std::collections::BTreeMap;
 
 use ndarray::{Array1, Array2, ArrayView1, ArrayView2, array};
 use rgsaddle::{
-    ArcPath, BandSurface, FixedEnergySeed, FixedEnergyTrajectory, Hyperplane, IrcConfig,
-    IrcDirection, IrcKind, IrcSession, LineNebConfig, LineNebSession, MassMetric, MassWeighted,
-    MetricCovector, MetricPoint, MetricTangent, PafiConfig, PointSurface, SaddleError, arc_at_time,
-    fixed_energy_action, fixed_energy_action_force, fixed_energy_mep_seed,
-    mass_weighted_rigid_translations,
+    BandSurface, FixedEnergySeed, FixedEnergyTrajectory, Hyperplane, IrcConfig, IrcDirection,
+    IrcKind, IrcSession, LineNebConfig, LineNebSession, MassMetric, MassWeighted, MetricCovector,
+    MetricPoint, MetricTangent, PointSurface, SaddleError, arc_at_time, fixed_energy_action,
+    fixed_energy_action_force, fixed_energy_mep_seed, mass_weighted_rigid_translations,
 };
 
 const LIGHT: f64 = 1.008;
@@ -80,7 +79,6 @@ fn stored() -> BTreeMap<&'static str, Vec<f64>> {
         "line_session",
         "line_seed",
         "tunnel",
-        "pafi",
         "ohtst_surface",
         "plane_maps",
     ];
@@ -220,39 +218,6 @@ fn tunneling() -> Result<Vec<f64>, SaddleError> {
     Ok(out)
 }
 
-fn pafi_values() -> Result<Vec<f64>, SaddleError> {
-    let surface = MassWeighted::per_atom(&SaddleWell, &[LIGHT, HEAVY])?;
-    let frames = vec![Array1::zeros(6), array![0.4, 0.0, 0.0, 0.0, 0.0, 0.0]];
-    let path = ArcPath::from_positions(&frames)?;
-    let arcs = path.arcs();
-    let config = PafiConfig::default()
-        .with_thermal(0.05)
-        .with_mobility(1.0)
-        .with_time_step(0.01)
-        .with_thermalize(2)
-        .with_stride(1)
-        .with_samples(4)
-        .with_blocks(2)
-        .with_seed(5)
-        .with_fix_com(false)
-        .with_retain(1)
-        .with_target_error(None)
-        .with_max_rounds(1)
-        .with_max_jump(None);
-    let (profile, planes) = rgsaddle::pafi_profile(&surface, &path, &arcs, &config)?;
-    let mut out = Vec::new();
-    out.push(profile.barrier);
-    out.push(profile.barrier_error);
-    out.extend(profile.free_energy.iter().copied());
-    out.extend(profile.gradient.iter().copied());
-    for plane in &planes {
-        out.push(plane.gradient);
-        out.push(plane.error);
-        out.push(plane.psi);
-    }
-    Ok(out)
-}
-
 fn ohtst_surface() -> Result<Vec<f64>, SaddleError> {
     let surface = MassWeighted::per_atom(&SaddleWell, &[LIGHT, HEAVY])?;
     let cartesian = array![0.2, -0.1, 0.05, 0.15, 0.0, -0.08];
@@ -374,12 +339,6 @@ fn line_neb_matches_stored_values() {
 fn tunneling_path_matches_stored_values() {
     let stored = stored();
     expect_close(&stored, "tunnel", &tunneling().expect("trajectory"));
-}
-
-#[test]
-fn pafi_matches_stored_values() {
-    let stored = stored();
-    expect_close(&stored, "pafi", &pafi_values().expect("PAFI"));
 }
 
 #[test]

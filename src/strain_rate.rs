@@ -1612,8 +1612,10 @@ fn policy_from_json(obj: &[(String, Json)]) -> Result<TrustPolicy, SaddleError> 
         ))
 }
 
+// Used by the defect-pair reader in rgflux. Not a supported interface.
+#[doc(hidden)]
 #[derive(Clone, Debug)]
-pub(crate) enum Json {
+pub enum Json {
     Null,
     Num(f64),
     Str(String),
@@ -1622,35 +1624,35 @@ pub(crate) enum Json {
 }
 
 impl Json {
-    pub(crate) fn as_object(&self) -> Option<&[(String, Json)]> {
+    pub fn as_object(&self) -> Option<&[(String, Json)]> {
         match self {
             Self::Obj(pairs) => Some(pairs),
             _ => None,
         }
     }
 
-    pub(crate) fn as_array(&self) -> Option<&[Json]> {
+    pub fn as_array(&self) -> Option<&[Json]> {
         match self {
             Self::Arr(items) => Some(items),
             _ => None,
         }
     }
 
-    pub(crate) fn as_f64(&self) -> Option<f64> {
+    pub fn as_f64(&self) -> Option<f64> {
         match self {
             Self::Num(value) => Some(*value),
             _ => None,
         }
     }
 
-    pub(crate) fn as_str(&self) -> Option<&str> {
+    pub fn as_str(&self) -> Option<&str> {
         match self {
             Self::Str(text) => Some(text),
             _ => None,
         }
     }
 
-    pub(crate) fn as_matrix(&self) -> Option<M3> {
+    pub fn as_matrix(&self) -> Option<M3> {
         let rows = self.as_array()?;
         if rows.len() != 3 {
             return None;
@@ -1668,7 +1670,7 @@ impl Json {
         Some(out)
     }
 
-    fn as_moment(&self) -> Option<Quadrupole> {
+    pub fn as_moment(&self) -> Option<Quadrupole> {
         let rows = self.as_array()?;
         if rows.len() != 3 {
             return None;
@@ -1693,28 +1695,33 @@ impl Json {
     }
 }
 
-pub(crate) fn obj_get<'a>(obj: &'a [(String, Json)], key: &str) -> Option<&'a Json> {
+// Used by the defect-pair reader in rgflux. Not a supported interface.
+#[doc(hidden)]
+pub fn obj_get<'a>(obj: &'a [(String, Json)], key: &str) -> Option<&'a Json> {
     obj.iter()
         .find(|(name, _)| name == key)
         .map(|(_, value)| value)
 }
 
-pub(crate) fn required_f64(obj: &[(String, Json)], key: &str) -> Result<f64, SaddleError> {
+// Used by the defect-pair reader in rgflux. Not a supported interface.
+#[doc(hidden)]
+pub fn required_f64(obj: &[(String, Json)], key: &str) -> Result<f64, SaddleError> {
     obj_get(obj, key)
         .and_then(Json::as_f64)
         .ok_or_else(|| SaddleError::Invalid(format!("json is missing the number {key}")))
 }
 
-pub(crate) fn required_str<'a>(
-    obj: &'a [(String, Json)],
-    key: &str,
-) -> Result<&'a str, SaddleError> {
+// Used by the defect-pair reader in rgflux. Not a supported interface.
+#[doc(hidden)]
+pub fn required_str<'a>(obj: &'a [(String, Json)], key: &str) -> Result<&'a str, SaddleError> {
     obj_get(obj, key)
         .and_then(Json::as_str)
         .ok_or_else(|| SaddleError::Invalid(format!("json is missing the string {key}")))
 }
 
-pub(crate) fn required_matrix(obj: &[(String, Json)], key: &str) -> Result<M3, SaddleError> {
+// Used by the defect-pair reader in rgflux. Not a supported interface.
+#[doc(hidden)]
+pub fn required_matrix(obj: &[(String, Json)], key: &str) -> Result<M3, SaddleError> {
     obj_get(obj, key)
         .and_then(Json::as_matrix)
         .ok_or_else(|| SaddleError::Invalid(format!("json is missing the matrix {key}")))
@@ -1725,7 +1732,9 @@ struct Parser<'a> {
     index: usize,
 }
 
-pub(crate) fn parse_json(text: &str) -> Result<Json, SaddleError> {
+// Used by the defect-pair reader in rgflux. Not a supported interface.
+#[doc(hidden)]
+pub fn parse_json(text: &str) -> Result<Json, SaddleError> {
     let mut parser = Parser {
         bytes: text.as_bytes(),
         index: 0,

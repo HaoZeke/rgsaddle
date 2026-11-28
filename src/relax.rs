@@ -101,7 +101,8 @@ impl RelaxConfig {
         self
     }
 
-    pub(crate) fn check(&self) -> Result<(), SaddleError> {
+    /// Check that every setting is in its range.
+    pub fn check(&self) -> Result<(), SaddleError> {
         if !(self.force_tol.is_finite() && self.force_tol > 0.0) {
             return Err(SaddleError::Invalid(
                 "relaxation force tolerance must be finite and positive".into(),
