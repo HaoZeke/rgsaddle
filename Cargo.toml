@@ -53,8 +53,8 @@ dlpk = { version = "0.1.5", features = ["ndarray"] }
 # ConFrameWriter::new is RoundTrip and canonical stays off.
 readcon-core = { version = "=0.17.1", optional = true }
 readcon-db = { version = "=0.2.0", optional = true }
-# Free-end bands retract their terminal image through rgmin’s LevelSetConstraint.
-rgmin = { version = "=0.7.0", git = "https://github.com/OmniPotentRPC/rgmin", rev = "f2527782713dcf4b4d5d91af9da1bba80c32bc0c" }
+# Free-end bands retract their terminal image through rgmin's LevelSetConstraint.
+rgmin = "=0.8.0"
 eindir-core = { version = "0.6.0", features = ["capi"] }
 ndarray = "0.17"
 faer = { version = "0.24.4", optional = true, default-features = false, features = ["std", "linalg"] }
@@ -67,16 +67,11 @@ thiserror = "2"
 # fail to compile. Enabling the same features here keeps one copy.
 either = { version = "1", features = ["use_std"] }
 zerocopy = { version = "0.8", features = ["derive"] }
-# The rev is tag v0.3.5. Its own minimage requirement is the caret
-# ^0.1.2, so it builds against any 0.1.x from 0.1.2 up, and the range
-# below is what keeps one minimage between this crate and linkcell.
-linkcell = { version = "=0.3.5", git = "https://github.com/d-SEAMS/linkcell", rev = "49f94dd2d2ff1e0d854cebc8a664599abe569156", default-features = false }
-# Cargo keeps one copy of a 0.1.x crate, so linkcell v0.3.5 and this crate
-# share one Cell for as long as this range admits the version linkcell
-# resolves to. 0.1.3 and later wrap an orthorhombic difference across
-# every box image instead of one, and return the exact nearest image from
-# displacement_euclidean on a triclinic cell. Cargo.lock holds 0.1.4.
-minimage = ">=0.1.2, <0.2"
+# crates.io. linkcell 0.4.2 and this crate share one minimage 0.2.3.
+# Default features keep the minimage_* C ABI and leave capi-compat-names
+# off, so mi_version is not exported next to mimalloc.
+linkcell = { version = "=0.4.2", default-features = false }
+minimage = "=0.2.3"
 proptest = { version = "1.6", optional = true }
 rug = { version = "1.27", optional = true }
 # The reproduction harness constructs rgpot-core's generated schema, whose

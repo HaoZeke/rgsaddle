@@ -139,15 +139,20 @@ impl SparsityPattern {
         Ok(pack_rows(rows))
     }
 
-    /// Pairs within `interaction_range + skin`.
+    /// Pairs within `interaction_range + skin`, including the boundary.
     ///
-    /// The search uses a linkcell binning on [`Cell`] primitives
-    /// (`fractional`, `widths`, `lattice_shift`, `dist2`,
-    /// `dist2_shifted`). The pinned linkcell crate exposes k-nearest
-    /// queries, not a cutoff pair list, so the cutoff walk lives here.
-    /// An open cluster (`cell == None`) is binned in Cartesian space.
-    /// The range is inclusive. A periodic image of an atom is not stored
-    /// as a loop. Coordinates are Cartesian, atom-major.
+    /// Periodic systems use [`linkcell::pairs_within`] on [`Cell`], and
+    /// open clusters (`cell == None`) use [`linkcell::pairs_open`]. Those
+    /// lists keep `dist2` strictly below the cutoff squared, so the query
+    /// is widened by a relative `1e-12` and a pair is kept when its
+    /// squared distance is positive and at most the requested range
+    /// squared. A search that cannot run (a mesh that is too fine, or a
+    /// periodic image count past 2^24) is returned instead of an empty
+    /// pattern. A thin cell, whose partner stencil would allocate a
+    /// multi-gigabyte buffer, is enumerated by an image walk bounded by
+    /// the cutoff over each width. A periodic image of an atom is not
+    /// stored as a loop.
+    /// Coordinates are Cartesian, atom-major.
     ///
     /// `skin` is an extra pad. [`SparseHessianOpts::search_skin`] is
     /// `max(2 * step, skin)`, so a neighbour that is still outside the
@@ -184,7 +189,7 @@ impl SparsityPattern {
         visit_cutoff(&points, cell, range, |i, j, _dr| {
             rows[i].push(j);
             rows[j].push(i);
-        });
+        })?;
         Ok(pack_rows(rows))
     }
 }
@@ -206,149 +211,227 @@ fn coords_of(positions: ArrayView1<f64>) -> Vec<[f64; 3]> {
     }
 }
 
-/// Every image of an unordered pair whose Cartesian distance is at most
-/// `range`. `dr` points from `i` to that image of `j`, with `i < j`.
-/// A lattice image of one atom is not reported.
+/// Every image of an unordered pair whose Cartesian distance is within
+/// `range`, including the boundary. `dr` points from `i` to that image
+/// of `j`, with `i < j`. A lattice image of one atom is not reported.
 fn visit_cutoff(
     points: &[[f64; 3]],
     cell: Option<&Cell>,
     range: f64,
     mut visit: impl FnMut(usize, usize, [f64; 3]),
-) {
+) -> Result<(), SaddleError> {
     let n = points.len();
     if n < 2 || !(range.is_finite() && range > 0.0) {
-        return;
+        return Ok(());
     }
-    match cell {
-        None => visit_open(points, range, &mut visit),
-        Some(cell) if ortho_single_image(cell, range) => {
-            visit_ortho_mic(points, cell, range, &mut visit);
+    // The linked-cell list keeps `dist2 < cutoff^2`. Ask slightly past
+    // the requested range, then keep the inclusive predicate the rest of
+    // this module uses (`d2 <= range^2`).
+    let query = widened_cutoff(range);
+    let range2 = range * range;
+    if let Some(cell) = cell
+        && thin_cell_uses_image_walk(cell, n, query)
+        && visit_periodic_images(points, cell, range, &mut visit)
+    {
+        return Ok(());
+    }
+    let pairs = match cell {
+        None => linkcell::pairs_open(points, query, None),
+        Some(cell) => linkcell::pairs_within(points, cell, query, None, None, true),
+    }
+    .map_err(|err| SaddleError::Invalid(format!("neighbour search: {err}")))?;
+    for pair in pairs {
+        if pair.i >= pair.j || !(pair.dist2 > 0.0 && pair.dist2 <= range2) {
+            continue;
         }
-        Some(cell) if n <= 64 => visit_brute_images(points, cell, range, &mut visit),
-        Some(cell) => visit_binned_images(points, cell, range, &mut visit),
+        let dr = match cell {
+            None => [
+                points[pair.j][0] - points[pair.i][0],
+                points[pair.j][1] - points[pair.i][1],
+                points[pair.j][2] - points[pair.i][2],
+            ],
+            Some(cell) => {
+                let shift = cell.lattice_shift(pair.shift[0], pair.shift[1], pair.shift[2]);
+                [
+                    points[pair.j][0] + shift[0] - points[pair.i][0],
+                    points[pair.j][1] + shift[1] - points[pair.i][1],
+                    points[pair.j][2] + shift[2] - points[pair.i][2],
+                ]
+            }
+        };
+        visit(pair.i, pair.j, dr);
+    }
+    Ok(())
+}
+
+/// Cutoff passed to the strict linked-cell list so a pair at `range` is returned.
+fn widened_cutoff(range: f64) -> f64 {
+    let widened = range * (1.0 + 1.0e-12);
+    if widened.is_finite() && widened > range {
+        widened
+    } else {
+        range.next_up()
     }
 }
 
-fn ortho_single_image(cell: &Cell, range: f64) -> bool {
-    if !cell.is_ortho() {
+/// Linkcell refuses a periodic image product above this (`2^24`).
+const LINKCELL_MAX_IMAGES: i64 = 1 << 24;
+
+/// Linkcell refuses a bin product above this.
+const LINKCELL_MAX_CELLS: i64 = 16_777_216;
+
+/// Partner stencil past which a thin cell uses the image walk.
+///
+/// linkcell 0.4.2 clamps the bin edge to the shortest width, so a thin
+/// axis fills the long axes with bins of that width and every bin keeps
+/// a partner for each image inside the cutoff. The partner count over
+/// all bins is past the budget, so the search uses the image walk.
+/// Ordinary cells stay on the linked-cell list.
+const LINKCELL_PARTNER_BUDGET: i64 = 1_000_000;
+
+struct LinkcellStencil {
+    images: i64,
+    bins: i64,
+    partners: i64,
+}
+
+/// Bin edge of linkcell 0.4.2: `cutoff / k` with `k` in 1..=6 from the
+/// ideal-gas occupancy, then the shortest cell width.
+fn linkcell_bin_edge(widths: [f64; 3], n: usize, cutoff: f64) -> f64 {
+    const VISIT_COST: f64 = 8.0;
+    let mut per = n as f64;
+    for width in widths {
+        let cells = (width / cutoff).floor().clamp(1.0, 1.0e7);
+        per /= cells;
+    }
+    let k = (per / (2.0 * VISIT_COST)).powf(0.25);
+    let k = if k.is_finite() {
+        k.round().clamp(1.0, 6.0)
+    } else {
+        1.0
+    };
+    let mut edge = cutoff / k;
+    if !(edge.is_finite() && edge > 0.0) {
+        edge = cutoff;
+    }
+    for width in widths {
+        edge = edge.min(width);
+    }
+    edge
+}
+
+/// Images, bins, and partner entries `pairs_within` would build.
+///
+/// `None` when a count is not finite. The caller then leaves the search
+/// to linkcell, which reports that input as an error.
+fn linkcell_stencil(cell: &Cell, n: usize, cutoff: f64) -> Option<LinkcellStencil> {
+    let widths = cell.widths();
+    if widths.iter().any(|w| !(w.is_finite() && *w > 0.0)) || !(cutoff.is_finite() && cutoff > 0.0)
+    {
+        return None;
+    }
+    let edge = linkcell_bin_edge(widths, n, cutoff);
+    if !(edge.is_finite() && edge > 0.0) {
+        return None;
+    }
+    let mut bins = [1i64; 3];
+    let mut reach = [1i64; 3];
+    let mut images: i64 = 1;
+    for a in 0..3 {
+        let nbin = (widths[a] / edge).floor().max(1.0);
+        if !nbin.is_finite() || nbin > 1_000_000.0 {
+            return None;
+        }
+        bins[a] = nbin as i64;
+        let repeats = (cutoff / widths[a]).ceil();
+        if !repeats.is_finite() || repeats > i32::MAX as f64 {
+            return None;
+        }
+        let factor = 2 * (repeats as i64) + 1;
+        if factor <= 0 || images > LINKCELL_MAX_IMAGES / factor {
+            images = LINKCELL_MAX_IMAGES.saturating_add(1);
+        } else {
+            images *= factor;
+        }
+        let bin_w = widths[a] / nbin;
+        let r = (cutoff / bin_w).ceil();
+        if !r.is_finite() || r < 0.0 {
+            return None;
+        }
+        reach[a] = r.min(i32::MAX as f64) as i64;
+    }
+    let ncell = bins[0].saturating_mul(bins[1]).saturating_mul(bins[2]);
+    let mut cube = 1i64;
+    for r in reach {
+        cube = cube.saturating_mul(2 * r + 1);
+    }
+    // `keep_dir` drops the zero shift and one side of each opposite
+    // pair, so the kept directions are `(cube - 1) / 2`. This estimate
+    // is one direction high per bin: it still counts the zero shift.
+    // That extra partner keeps the image-walk decision.
+    let partners = ncell.saturating_mul(cube / 2 + 1);
+    Some(LinkcellStencil {
+        images,
+        bins: ncell,
+        partners,
+    })
+}
+
+/// True when the linked-cell partner buffer would be huge and the
+/// image walk is still a bounded `O(ceil(cutoff / width))` product.
+///
+/// A mesh linkcell rejects, or an image count past 2^24, stays on the
+/// linkcell call so that refusal is returned instead of an empty pattern.
+fn thin_cell_uses_image_walk(cell: &Cell, n: usize, cutoff: f64) -> bool {
+    let Some(stencil) = linkcell_stencil(cell, n, cutoff) else {
         return false;
-    }
-    let widths = cell.widths();
-    widths.iter().all(|width| *width > 2.0 * range)
+    };
+    stencil.partners > LINKCELL_PARTNER_BUDGET
+        && stencil.images <= LINKCELL_MAX_IMAGES
+        && stencil.bins <= LINKCELL_MAX_CELLS
 }
 
-fn image_reach(cell: &Cell, range: f64) -> [i32; 3] {
-    let widths = cell.widths();
-    let mut reach = [1i32; 3];
-    for axis in 0..3 {
-        let width = widths[axis].abs().max(1e-15);
-        let images = (range / width).ceil();
-        let images = if images.is_finite() { images as i32 } else { 1 };
-        // One extra shell covers a skewed metric past the perpendicular bound.
-        reach[axis] = images.saturating_add(1).max(1);
-    }
-    reach
-}
-
-fn visit_brute_images(
+/// Images of each unordered pair inside `range`, including the boundary.
+///
+/// Each position is wrapped into the primary cell before the walk. The
+/// shell is centred on the origin, so a pair whose raw coordinates sit
+/// many cells outside would otherwise be missed even when a lattice
+/// image lies inside `range`. The shell on each axis is
+/// `ceil(range / width)` plus four images, the same pad the brute-force
+/// oracle uses for a point that still sits in a neighbouring cell.
+/// Returns `false` when that shell does not fit in `i32`, and visits
+/// nothing.
+fn visit_periodic_images(
     points: &[[f64; 3]],
     cell: &Cell,
     range: f64,
     visit: &mut impl FnMut(usize, usize, [f64; 3]),
-) {
+) -> bool {
     let range2 = range * range;
-    let reach = image_reach(cell, range);
-    for i in 0..points.len() {
-        for j in (i + 1)..points.len() {
-            emit_images(points, cell, i, j, reach, range2, visit);
+    let widths = cell.widths();
+    let mut reach = [0i32; 3];
+    for axis in 0..3 {
+        let images = (range / widths[axis].abs().max(1e-15)).ceil();
+        if !images.is_finite() || images > (i32::MAX - 4) as f64 {
+            return false;
         }
+        reach[axis] = images as i32 + 4;
     }
-}
-
-fn emit_images(
-    points: &[[f64; 3]],
-    cell: &Cell,
-    i: usize,
-    j: usize,
-    reach: [i32; 3],
-    range2: f64,
-    visit: &mut impl FnMut(usize, usize, [f64; 3]),
-) {
-    for na in -reach[0]..=reach[0] {
-        for nb in -reach[1]..=reach[1] {
-            for nc in -reach[2]..=reach[2] {
-                let shift = cell.lattice_shift(na, nb, nc);
-                let dr = [
-                    points[j][0] + shift[0] - points[i][0],
-                    points[j][1] + shift[1] - points[i][1],
-                    points[j][2] + shift[2] - points[i][2],
-                ];
-                let d2 = dr[0] * dr[0] + dr[1] * dr[1] + dr[2] * dr[2];
-                if d2 > 0.0 && d2 <= range2 {
-                    visit(i, j, dr);
-                }
-            }
-        }
-    }
-}
-
-fn visit_open(points: &[[f64; 3]], range: f64, visit: &mut impl FnMut(usize, usize, [f64; 3])) {
-    let n = points.len();
-    let mut lo = [f64::MAX; 3];
-    let mut hi = [f64::MIN; 3];
-    for point in points {
-        for axis in 0..3 {
-            lo[axis] = lo[axis].min(point[axis]);
-            hi[axis] = hi[axis].max(point[axis]);
-        }
-    }
-    let inv = 1.0 / range;
-    let dims = [0, 1, 2].map(|axis| {
-        let span = ((hi[axis] - lo[axis]) * inv).floor();
-        if span.is_finite() && span >= 0.0 {
-            (span as usize).saturating_add(1).clamp(1, 4096)
-        } else {
-            1
-        }
-    });
-    let bins = fill_bins(n, dims, |atom| {
-        let point = points[atom];
-        [0, 1, 2].map(|axis| {
-            let slot = ((point[axis] - lo[axis]) * inv).floor();
-            if slot.is_finite() && slot >= 0.0 {
-                (slot as usize).min(dims[axis] - 1)
-            } else {
-                0
-            }
-        })
-    });
-    let range2 = range * range;
+    let wrapped: Vec<[f64; 3]> = points
+        .iter()
+        .map(|point| cell.cartesian(cell.fractional(*point)))
+        .collect();
+    let n = wrapped.len();
     for i in 0..n {
-        let origin = bin_of_open(points[i], lo, inv, dims);
-        for dz in -1isize..=1 {
-            for dy in -1isize..=1 {
-                for dx in -1isize..=1 {
-                    let x = origin[0] as isize + dx;
-                    let y = origin[1] as isize + dy;
-                    let z = origin[2] as isize + dz;
-                    if x < 0 || y < 0 || z < 0 {
-                        continue;
-                    }
-                    let x = x as usize;
-                    let y = y as usize;
-                    let z = z as usize;
-                    if x >= dims[0] || y >= dims[1] || z >= dims[2] {
-                        continue;
-                    }
-                    let slot = bin_slot([x, y, z], dims);
-                    for &j in &bins[slot] {
-                        if j <= i {
-                            continue;
-                        }
+        for j in (i + 1)..n {
+            for na in -reach[0]..=reach[0] {
+                for nb in -reach[1]..=reach[1] {
+                    for nc in -reach[2]..=reach[2] {
+                        let shift = cell.lattice_shift(na, nb, nc);
                         let dr = [
-                            points[j][0] - points[i][0],
-                            points[j][1] - points[i][1],
-                            points[j][2] - points[i][2],
+                            wrapped[j][0] + shift[0] - wrapped[i][0],
+                            wrapped[j][1] + shift[1] - wrapped[i][1],
+                            wrapped[j][2] + shift[2] - wrapped[i][2],
                         ];
                         let d2 = dr[0] * dr[0] + dr[1] * dr[1] + dr[2] * dr[2];
                         if d2 > 0.0 && d2 <= range2 {
@@ -359,180 +442,7 @@ fn visit_open(points: &[[f64; 3]], range: f64, visit: &mut impl FnMut(usize, usi
             }
         }
     }
-}
-
-fn bin_of_open(point: [f64; 3], lo: [f64; 3], inv: f64, dims: [usize; 3]) -> [usize; 3] {
-    [0, 1, 2].map(|axis| {
-        let slot = ((point[axis] - lo[axis]) * inv).floor();
-        if slot.is_finite() && slot >= 0.0 {
-            (slot as usize).min(dims[axis] - 1)
-        } else {
-            0
-        }
-    })
-}
-
-fn visit_ortho_mic(
-    points: &[[f64; 3]],
-    cell: &Cell,
-    range: f64,
-    visit: &mut impl FnMut(usize, usize, [f64; 3]),
-) {
-    let n = points.len();
-    let widths = cell.widths();
-    let dims = [0, 1, 2].map(|axis| (widths[axis] / range).floor().max(1.0) as usize);
-    let frac: Vec<[f64; 3]> = points
-        .iter()
-        .copied()
-        .map(|point| cell.fractional(point))
-        .collect();
-    let bins = fill_bins(n, dims, |atom| {
-        [0, 1, 2].map(|axis| {
-            let slot = (frac[atom][axis] * dims[axis] as f64).floor();
-            if slot.is_finite() && slot >= 0.0 {
-                (slot as usize) % dims[axis]
-            } else {
-                0
-            }
-        })
-    });
-    let range2 = range * range;
-    for i in 0..n {
-        let origin = [0, 1, 2].map(|axis| {
-            let slot = (frac[i][axis] * dims[axis] as f64).floor();
-            if slot.is_finite() && slot >= 0.0 {
-                (slot as usize) % dims[axis]
-            } else {
-                0
-            }
-        });
-        for dz in -1isize..=1 {
-            for dy in -1isize..=1 {
-                for dx in -1isize..=1 {
-                    let slot = bin_slot(
-                        [
-                            wrap_bin(origin[0] as isize + dx, dims[0]),
-                            wrap_bin(origin[1] as isize + dy, dims[1]),
-                            wrap_bin(origin[2] as isize + dz, dims[2]),
-                        ],
-                        dims,
-                    );
-                    for &j in &bins[slot] {
-                        if j <= i {
-                            continue;
-                        }
-                        let dr = cell.displacement(points[i], points[j]);
-                        let d2 = dr[0] * dr[0] + dr[1] * dr[1] + dr[2] * dr[2];
-                        if d2 > 0.0 && d2 <= range2 {
-                            visit(i, j, dr);
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-fn visit_binned_images(
-    points: &[[f64; 3]],
-    cell: &Cell,
-    range: f64,
-    visit: &mut impl FnMut(usize, usize, [f64; 3]),
-) {
-    let n = points.len();
-    let widths = cell.widths();
-    let dims = [0, 1, 2].map(|axis| {
-        let bins = (widths[axis] / range).floor();
-        if bins.is_finite() && bins >= 1.0 {
-            bins as usize
-        } else {
-            1
-        }
-    });
-    let stencil = [0, 1, 2].map(|axis| {
-        let width = widths[axis].abs().max(1e-15);
-        let frac_radius = range / width;
-        let bins = (frac_radius * dims[axis] as f64).ceil();
-        let bins = if bins.is_finite() { bins as isize } else { 1 };
-        bins.saturating_add(1).clamp(1, dims[axis] as isize)
-    });
-    let frac: Vec<[f64; 3]> = points
-        .iter()
-        .copied()
-        .map(|point| cell.fractional(point))
-        .collect();
-    let bins = fill_bins(n, dims, |atom| {
-        [0, 1, 2].map(|axis| {
-            let slot = (frac[atom][axis] * dims[axis] as f64).floor();
-            if slot.is_finite() && slot >= 0.0 {
-                (slot as usize) % dims[axis]
-            } else {
-                0
-            }
-        })
-    });
-    let reach = image_reach(cell, range);
-    let range2 = range * range;
-    for (i, frac_i) in frac.iter().enumerate() {
-        let origin = [0, 1, 2].map(|axis| {
-            let slot = (frac_i[axis] * dims[axis] as f64).floor();
-            if slot.is_finite() && slot >= 0.0 {
-                (slot as usize) % dims[axis]
-            } else {
-                0
-            }
-        });
-        for dz in -stencil[2]..=stencil[2] {
-            for dy in -stencil[1]..=stencil[1] {
-                for dx in -stencil[0]..=stencil[0] {
-                    let slot = bin_slot(
-                        [
-                            wrap_bin(origin[0] as isize + dx, dims[0]),
-                            wrap_bin(origin[1] as isize + dy, dims[1]),
-                            wrap_bin(origin[2] as isize + dz, dims[2]),
-                        ],
-                        dims,
-                    );
-                    for &j in &bins[slot] {
-                        if j <= i {
-                            continue;
-                        }
-                        emit_images(points, cell, i, j, reach, range2, visit);
-                    }
-                }
-            }
-        }
-    }
-}
-
-fn fill_bins(n: usize, dims: [usize; 3], bin: impl Fn(usize) -> [usize; 3]) -> Vec<Vec<usize>> {
-    let mut bins = vec![
-        Vec::new();
-        dims[0]
-            .saturating_mul(dims[1])
-            .saturating_mul(dims[2])
-            .max(1)
-    ];
-    for atom in 0..n {
-        let slot = bin_slot(bin(atom), dims);
-        if slot < bins.len() {
-            bins[slot].push(atom);
-        }
-    }
-    bins
-}
-
-fn bin_slot(index: [usize; 3], dims: [usize; 3]) -> usize {
-    index[0] + dims[0] * (index[1] + dims[1] * index[2])
-}
-
-fn wrap_bin(index: isize, dim: usize) -> usize {
-    let dim = dim.max(1) as isize;
-    let mut wrapped = index % dim;
-    if wrapped < 0 {
-        wrapped += dim;
-    }
-    wrapped as usize
+    true
 }
 
 fn pack_rows(mut rows: Vec<Vec<usize>>) -> SparsityPattern {
@@ -2223,7 +2133,7 @@ mod tests {
                     g[3 * i + axis] -= dv * u;
                     g[3 * j + axis] += dv * u;
                 }
-            });
+            })?;
             Ok((energy, g))
         }
     }
@@ -2246,7 +2156,7 @@ mod tests {
                     g[3 * i + axis] -= dv * u;
                     g[3 * j + axis] += dv * u;
                 }
-            });
+            })?;
             Ok((energy, g))
         }
     }
@@ -2268,7 +2178,8 @@ mod tests {
             let u = [dr[0] / r, dr[1] / r, dr[2] / r];
             let block = pair_block(d2, dv, r, u);
             add_pair_blocks(&mut blocks, i, j, &block);
-        });
+        })
+        .expect("neighbour search");
         blocks
     }
 
@@ -2290,7 +2201,8 @@ mod tests {
             let u = [dr[0] / r, dr[1] / r, dr[2] / r];
             let block = pair_block(d2, dv, r, u);
             add_pair_blocks(&mut blocks, i, j, &block);
-        });
+        })
+        .expect("neighbour search");
         blocks
     }
 
@@ -3273,6 +3185,99 @@ mod tests {
         let _ = got.matvec(array![1.0].view());
     }
 
+    /// Contract test.
+    #[test]
+    fn exact_cutoff_pair_is_a_neighbour() {
+        let positions = array![0.0, 0.0, 0.0, 2.5, 0.0, 0.0];
+        let open = SparsityPattern::from_positions(positions.view(), None, 2.5, 0.0).unwrap();
+        assert_eq!(open.neighbors(0), &[1]);
+
+        let cell = Cell::ortho(10.0, 10.0, 10.0).unwrap();
+        let direct =
+            SparsityPattern::from_positions(positions.view(), Some(&cell), 2.5, 0.0).unwrap();
+        assert_eq!(direct.neighbors(0), &[1]);
+
+        let image = array![0.0, 0.0, 0.0, 7.5, 0.0, 0.0];
+        let wrapped = SparsityPattern::from_positions(image.view(), Some(&cell), 2.5, 0.0).unwrap();
+        assert_eq!(wrapped.neighbors(0), &[1]);
+    }
+
+    #[test]
+    fn neighbour_search_errors_are_not_an_empty_pattern() {
+        let close = array![0.0, 0.0, 0.0, 0.2, 0.0, 0.0];
+        let tiny = Cell::ortho(1.0, 1.0, 1.0).unwrap();
+        let images = SparsityPattern::from_positions(close.view(), Some(&tiny), 200.0, 0.0)
+            .expect_err("cutoff 200 on a unit box must refuse the image stencil");
+        assert!(
+            images
+                .to_string()
+                .contains("periodic image count exceeds 2^24"),
+            "{images}"
+        );
+
+        let apart = array![0.0, 0.0, 0.0, 1.0, 0.0, 0.0];
+        let wide = Cell::ortho(1000.0, 1000.0, 1000.0).unwrap();
+        let mesh = SparsityPattern::from_positions(apart.view(), Some(&wide), 2.5, 0.0)
+            .expect_err("a fine mesh must not look like an empty neighbourhood");
+        assert!(
+            mesh.to_string().contains("linked-cell mesh is too fine"),
+            "{mesh}"
+        );
+    }
+
+    /// Contract test.
+    #[test]
+    fn thin_cell_neighbour_search_stays_bounded() {
+        let close = array![0.0, 0.0, 0.0, 0.1, 0.0, 0.0];
+        let far = array![0.0, 0.0, 0.0, 0.0, 5.0, 5.0];
+        for width in [0.2_f64, 0.5, 1.0] {
+            let cell = Cell::ortho(width, 10.0, 10.0).unwrap();
+            let pattern = SparsityPattern::from_positions(close.view(), Some(&cell), 6.0, 0.0)
+                .unwrap_or_else(|err| panic!("width {width} must search: {err}"));
+            assert_eq!(pattern.neighbors(0), &[1], "width {width}");
+            assert_eq!(pattern.neighbors(1), &[0], "width {width}");
+            let points = coords_of(close.view());
+            assert_eq!(
+                oracle_pairs(&points, Some(&cell), 6.0),
+                pattern_pairs(&pattern),
+                "width {width}"
+            );
+        }
+        let thin = Cell::ortho(0.2, 10.0, 10.0).unwrap();
+        let points = coords_of(close.view());
+        let mut images = 0usize;
+        visit_cutoff(&points, Some(&thin), 6.0, |_, _, _| images += 1).unwrap();
+        // 0.1 + n * 0.2 stays inside 6 for n in -30..=29. The axes of
+        // length 10 add no further image.
+        assert_eq!(images, 60, "thin-cell images {images}");
+        let separated = SparsityPattern::from_positions(far.view(), Some(&thin), 6.0, 0.0).unwrap();
+        assert!(
+            separated.neighbors(0).is_empty(),
+            "a 7 Angstrom pair was kept: {:?}",
+            separated.neighbors(0)
+        );
+    }
+
+    /// Raw positions outside a thin box stay neighbours when the
+    /// minimum image lies inside the cutoff. Wrapping into the primary
+    /// cell first covers both inputs, 12.9 and 8.05. The raw
+    /// coordinates lie outside the origin-centred shell, and both
+    /// minimum images lie inside the cutoff.
+    #[test]
+    fn unwrapped_pair_on_a_thin_cell_is_a_neighbour() {
+        let cell = Cell::ortho(0.2, 10.0, 10.0).unwrap();
+        for x in [12.9, 8.05] {
+            let positions = array![0.0, 0.0, 0.0, x, 0.0, 0.0];
+            let dr = cell.displacement([0.0, 0.0, 0.0], [x, 0.0, 0.0]);
+            let d2 = dr[0] * dr[0] + dr[1] * dr[1] + dr[2] * dr[2];
+            assert!(x > 6.0 && d2 > 0.0 && d2 <= 36.0, "{x} {dr:?}");
+            let pattern =
+                SparsityPattern::from_positions(positions.view(), Some(&cell), 6.0, 0.0).unwrap();
+            assert_eq!(pattern.neighbors(0), &[1], "{x}");
+            assert_eq!(pattern.neighbors(1), &[0], "{x}");
+        }
+    }
+
     #[test]
     fn linkcell_pairs_match_brute_force_images() {
         for seed in 0..8u64 {
@@ -3302,9 +3307,10 @@ mod tests {
             let points = coords_of(positions.view());
             let brute = oracle_pairs(&points, Some(&cell), range);
             let mut binned = std::collections::BTreeSet::new();
-            visit_binned_images(&points, &cell, range, &mut |i, j, _| {
+            visit_cutoff(&points, Some(&cell), range, |i, j, _| {
                 binned.insert((i, j));
-            });
+            })
+            .unwrap();
             assert_eq!(brute, binned, "seed {seed}");
             let pattern =
                 SparsityPattern::from_positions(positions.view(), Some(&cell), range, 0.0).unwrap();
@@ -3324,9 +3330,10 @@ mod tests {
         let range = 2.5;
         let brute = oracle_pairs(&points, Some(&cell), range);
         let mut mic = std::collections::BTreeSet::new();
-        visit_ortho_mic(&points, &cell, range, &mut |i, j, _| {
+        visit_cutoff(&points, Some(&cell), range, |i, j, _| {
             mic.insert((i, j));
-        });
+        })
+        .unwrap();
         assert_eq!(brute, mic);
         let open = SparsityPattern::from_positions(positions.view(), None, range, 0.0).unwrap();
         assert_eq!(oracle_pairs(&points, None, range), pattern_pairs(&open));
@@ -3425,7 +3432,7 @@ mod tests {
                 .unwrap();
         let points = coords_of(coords.view());
         let mut images = 0usize;
-        visit_cutoff(&points, Some(&cell), rc, |_, _, _| images += 1);
+        visit_cutoff(&points, Some(&cell), rc, |_, _, _| images += 1).unwrap();
         assert!(images > 1, "images {images}");
         let surface = ShiftedForce::periodic(1.0, rc, cell);
         let got = sparse_hessian(&surface, coords.view(), &pattern, opts).unwrap();
@@ -3873,7 +3880,8 @@ mod tests {
             if let Some(bond) = gupta_bond(i, j, dr, params) {
                 bonds.push(bond);
             }
-        });
+        })
+        .expect("neighbour search");
         bonds
     }
 
