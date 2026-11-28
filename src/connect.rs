@@ -49,12 +49,11 @@
 //! `evaluations`. The IDPP relaxation calls only the surrogate.
 
 use std::cell::{Cell, RefCell};
-use std::collections::VecDeque;
 
 #[cfg(feature = "faer")]
 use faer::Mat;
 use ndarray::{Array1, Array2, ArrayView1};
-use rgmin::Method;
+use rgmin::{LbfgsH0, LbfgsPairs, Method};
 
 use crate::error::SaddleError;
 use crate::force::ForceGate;
@@ -886,10 +885,12 @@ impl CallbackSurface<'_> {
 /// moves by at most `max_move`. A proposed step that reaches that cap,
 /// or that faces away from the force, drops the pairs and steps with
 /// the current scale instead.
+///
+/// The pair memory and the two-loop recursion are [`rgmin::LbfgsPairs`].
+/// It declines a pair whose curvature `s·y` is at most `1e-8 |s| |y|`.
+/// Such a pair still sets the scale, and the stored pairs stay.
 struct TranslationMemory {
-    s: VecDeque<Vec<f64>>,
-    y: VecDeque<Vec<f64>>,
-    rho: VecDeque<f64>,
+    pairs: Option<LbfgsPairs>,
     prev_pos: Option<Vec<f64>>,
     prev_force: Option<Vec<f64>>,
     memory: usize,
@@ -900,9 +901,7 @@ struct TranslationMemory {
 impl TranslationMemory {
     fn new(memory: usize, max_move: f64) -> Self {
         Self {
-            s: VecDeque::new(),
-            y: VecDeque::new(),
-            rho: VecDeque::new(),
+            pairs: None,
             prev_pos: None,
             prev_force: None,
             memory: memory.max(1),
@@ -912,42 +911,34 @@ impl TranslationMemory {
     }
 
     fn clear_pairs(&mut self) {
-        self.s.clear();
-        self.y.clear();
-        self.rho.clear();
-    }
-
-    fn push_pair(&mut self, s: Vec<f64>, y: Vec<f64>, sy: f64) {
-        self.rho.push_back(1.0 / sy);
-        self.s.push_back(s);
-        self.y.push_back(y);
-        while self.s.len() > self.memory {
-            self.s.pop_front();
-            self.y.pop_front();
-            self.rho.pop_front();
+        if let Some(pairs) = &mut self.pairs {
+            pairs.clear();
         }
     }
 
-    fn two_loop(&self, force: &[f64], h0: f64) -> Vec<f64> {
-        let n = self.s.len();
-        let mut q: Vec<f64> = force.iter().map(|value| -value).collect();
-        let mut alpha = vec![0.0; n];
-        for k in (0..n).rev() {
-            alpha[k] = self.rho[k] * dot(&self.s[k], &q);
-            for (coord, direction) in q.iter_mut().zip(&self.y[k]) {
-                *coord -= alpha[k] * direction;
-            }
+    /// Store `(s, y)` with `rho = 1 / sy`. The first pair sets the
+    /// dimension of the memory.
+    fn push_pair(&mut self, s: &[f64], y: &[f64], sy: f64) {
+        if self.pairs.is_none() {
+            self.pairs = LbfgsPairs::new(s.len(), self.memory).ok();
         }
-        for coord in &mut q {
-            *coord *= h0;
+        if let Some(pairs) = &mut self.pairs {
+            // A declined pair leaves the memory as it was.
+            let _ = pairs.push_rho(ArrayView1::from(s), ArrayView1::from(y), 1.0 / sy);
         }
-        for k in 0..n {
-            let beta = self.rho[k] * dot(&self.y[k], &q);
-            for (coord, direction) in q.iter_mut().zip(&self.s[k]) {
-                *coord += (alpha[k] - beta) * direction;
-            }
-        }
-        q.iter().map(|value| -value).collect()
+    }
+
+    /// `H f` from the stored pairs with `H0 = h0 I`. `None` when rgmin
+    /// refuses `h0` or the length of `force`.
+    fn two_loop(&self, force: &[f64], h0: f64) -> Option<Vec<f64>> {
+        let Some(pairs) = &self.pairs else {
+            return Some(scale(force, h0));
+        };
+        let gradient: Array1<f64> = force.iter().map(|value| -value).collect();
+        pairs
+            .direction(gradient.view(), LbfgsH0::Scale(h0))
+            .ok()
+            .map(|direction| direction.to_vec())
     }
 
     fn step(&mut self, pos: &[f64], force: &[f64], curvature: f64) -> Vec<f64> {
@@ -972,7 +963,7 @@ impl TranslationMemory {
                 reset_negative = true;
             } else {
                 h0 = sy / yy;
-                self.push_pair(disp, secant, sy);
+                self.push_pair(&disp, &secant, sy);
             }
         } else if curvature.is_finite() && curvature < 0.0 {
             let scale = -curvature;
@@ -983,14 +974,17 @@ impl TranslationMemory {
         let direction = if reset_negative {
             cap_atom(&scale(force, 1000.0), self.max_move)
         } else {
-            let proposed = self.two_loop(force, h0);
-            let too_far = self.max_move > 0.0 && max_atom(&proposed) >= self.max_move;
-            let facing = cosine(&proposed, force);
-            if too_far || facing.partial_cmp(&0.0) != Some(std::cmp::Ordering::Greater) {
-                self.clear_pairs();
-                cap_atom(&scale(force, h0), self.max_move)
-            } else {
-                cap_atom(&proposed, self.max_move)
+            let proposed = self.two_loop(force, h0).filter(|step| {
+                let too_far = self.max_move > 0.0 && max_atom(step) >= self.max_move;
+                let facing = cosine(step, force);
+                !too_far && facing.partial_cmp(&0.0) == Some(std::cmp::Ordering::Greater)
+            });
+            match proposed {
+                Some(step) => cap_atom(&step, self.max_move),
+                None => {
+                    self.clear_pairs();
+                    cap_atom(&scale(force, h0), self.max_move)
+                }
             }
         };
         self.prev_pos = Some(pos.to_vec());
