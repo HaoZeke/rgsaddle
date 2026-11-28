@@ -21,8 +21,8 @@
 //! force-matching seed, so no separate reference exists for it.
 
 use ndarray::{Array1, Array2, Array3, ArrayView1};
-use rgmin::Manifold;
 use rgmin::vecops::{axpy, dot, nrm2};
+use rgmin::{LbfgsH0, LbfgsPairs, Manifold};
 
 use crate::eigensolve::solve_dense;
 use crate::error::SaddleError;
@@ -703,15 +703,19 @@ fn lbfgs_b(
     clip_box(&mut x, lo, hi);
     let n = x.len();
     let (mut f, mut g) = objective_grad(set, ndof, ftrue, x.view())?;
-    let mut s_hist: Vec<Array1<f64>> = Vec::new();
-    let mut y_hist: Vec<Array1<f64>> = Vec::new();
-    let mut rho_hist: Vec<f64> = Vec::new();
+    let mut pairs: Option<LbfgsPairs> = None;
+    // `H0 = gamma I`, from the newest stored pair. The identity until then.
+    let mut gamma = 1.0;
     for _ in 0..MAXITER {
         let pg = projected_grad(x.view(), g.view(), lo, hi);
         if nrm2(pg.view()) < GTOL {
             break;
         }
-        let mut dir = lbfgs_direction(&g, &s_hist, &y_hist, &rho_hist);
+        // `-H g` from the stored pairs, and steepest descent without any.
+        let mut dir = pairs
+            .as_ref()
+            .and_then(|pairs| pairs.direction(g.view(), LbfgsH0::Scale(gamma)).ok())
+            .unwrap_or_else(|| -&g);
         for i in 0..n {
             if x[i] <= lo[i] && dir[i] < 0.0 {
                 dir[i] = 0.0;
@@ -754,14 +758,19 @@ fn lbfgs_b(
         let y = &g_new - &g;
         let sy = dot(s.view(), y.view());
         if sy > 1e-16 {
-            if s_hist.len() == M {
-                s_hist.remove(0);
-                y_hist.remove(0);
-                rho_hist.remove(0);
+            if pairs.is_none() {
+                pairs = LbfgsPairs::new(n, M).ok();
             }
-            rho_hist.push(1.0 / sy);
-            s_hist.push(s);
-            y_hist.push(y);
+            // rgmin also declines a pair with `sy <= 1e-8 |s| |y|`; the
+            // scaling then stays with the last stored pair.
+            if let Some(pairs) = &mut pairs
+                && pairs
+                    .push_rho(s.view(), y.view(), 1.0 / sy)
+                    .unwrap_or(false)
+            {
+                let yy = dot(y.view(), y.view());
+                gamma = if yy > 1e-18 { sy / yy } else { 1.0 };
+            }
         }
         x = x_new;
         f = f_new;
@@ -795,34 +804,6 @@ fn projected_grad(
         }
     }
     pg
-}
-
-fn lbfgs_direction(
-    g: &Array1<f64>,
-    s_hist: &[Array1<f64>],
-    y_hist: &[Array1<f64>],
-    rho_hist: &[f64],
-) -> Array1<f64> {
-    let mut q = g.clone();
-    let m = s_hist.len();
-    let mut alpha = vec![0.0; m];
-    for i in (0..m).rev() {
-        alpha[i] = rho_hist[i] * dot(s_hist[i].view(), q.view());
-        axpy(-alpha[i], y_hist[i].view(), &mut q);
-    }
-    if m > 0 {
-        let yy = dot(y_hist[m - 1].view(), y_hist[m - 1].view());
-        if yy > 1e-18 {
-            let gamma = dot(s_hist[m - 1].view(), y_hist[m - 1].view()) / yy;
-            q.mapv_inplace(|v| v * gamma);
-        }
-    }
-    for i in 0..m {
-        let beta = rho_hist[i] * dot(y_hist[i].view(), q.view());
-        axpy(alpha[i] - beta, s_hist[i].view(), &mut q);
-    }
-    q.mapv_inplace(|v| -v);
-    q
 }
 
 fn chisq(
