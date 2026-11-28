@@ -236,6 +236,12 @@ Every public configuration struct, its public fields, and the corresponding chai
 | =VelocitySofteningConfig= | =displacement= (=with_displacement=), =mixing= (=with_mixing=), =steps= (=with_steps=) |
 | =ZoomConfig= | =after= (=with_after=), =alpha= (=with_alpha=), =cubic= (=with_cubic=), =offset= (=with_offset=), =stability= (=with_stability=) |
 
+* Rate-method types
+The type references of the rate methods moved to rgflux with the methods:
+
+- PAFI types: https://github.com/OmniPotentRPC/rgflux/blob/develop/docs/orgmode/reference/pafi.org
+- OH-TST types: https://github.com/OmniPotentRPC/rgflux/blob/develop/docs/orgmode/reference/ohtst.org
+
 * C ABI (feature =capi=)
 This section lists the entry points, codes and flags of =include/rgsaddle.h=.
 A C host reaches them through the application binary interface (ABI).

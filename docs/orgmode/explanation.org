@@ -1,6 +1,12 @@
 #+title: Explanation
 #+options: toc:nil num:nil
 
+* Rates and free energies
+The explanations of the rate methods moved to rgflux with the methods:
+
+- PAFI, OH-TST and harmonic TST: https://github.com/OmniPotentRPC/rgflux/blob/develop/docs/orgmode/explanation/pafi-ohtst.org
+- Exact references for OH-TST and PAFI: https://github.com/OmniPotentRPC/rgflux/blob/develop/docs/orgmode/explanation/ohtst-pafi-exact.org
+
 * Band and minimum-mode
 The band and the minimum-mode search assemble a force and ask =rgmin::Solver= for one step. Hosts interleave trust regions, drift budgets, acquisition, or a hybrid minimum-mode following (MMF) between steps. =run= is a loop over =step=. The shared reflection, the point presets, and the chain are in @@rst::doc:`one stencil <explanation/one-stencil>`@@.
 

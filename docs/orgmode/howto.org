@@ -62,7 +62,19 @@ trigger factor is 0.
 =howto/npt-lattice= is =npt_lattice=: Langevin dynamics with a Berendsen barostat that samples the zero-pressure lattice of a crystal. The report carries the mean lattice parameter and pressure with blocking standard errors, and =pressure_converged= is an indicative screen, not a proof of equilibrium. =NptConfig= is non-exhaustive and the seed expands through SplitMix64.
 
 * Rates and free energies
-PAFI, OH-TST, Bennett-Chandler shooting and the defect-pair rate catalogue live in rgflux, which drives the =PointSurface=, =Hyperplane= and =HyperplaneSampler= types of this crate. Their guides are in the rgflux documentation, https://omnipotentrpc.github.io/rgflux/.
+PAFI, OH-TST, Bennett-Chandler shooting and the defect-pair rate catalogue live in rgflux, which drives the =PointSurface=, =Hyperplane= and =HyperplaneSampler= types of this crate. Their guides are in the rgflux documentation, https://github.com/OmniPotentRPC/rgflux.
+
+The guides that moved there from this documentation:
+
+- PAFI tutorial: a free-energy profile and a rate on an analytic surface: https://github.com/OmniPotentRPC/rgflux/blob/develop/docs/orgmode/tutorials/pafi.org
+- OH-TST tutorial: plane optimisation to a rate: https://github.com/OmniPotentRPC/rgflux/blob/develop/docs/orgmode/tutorials/oh-tst.org
+- Free-energy profile along a path (PAFI): https://github.com/OmniPotentRPC/rgflux/blob/develop/docs/orgmode/howto/pafi.org
+- Optimal hyperplanar transition state theory: https://github.com/OmniPotentRPC/rgflux/blob/develop/docs/orgmode/howto/oh-tst.org
+- Defect-pair hop rates: https://github.com/OmniPotentRPC/rgflux/blob/develop/docs/orgmode/howto/defect-pair-rates.org
+- Use an rgpot potential: https://github.com/OmniPotentRPC/rgflux/blob/develop/docs/orgmode/howto/rgpot.org
+- Restart a PAFI or OH-TST run: https://github.com/OmniPotentRPC/rgflux/blob/develop/docs/orgmode/howto/pafi-ohtst-restarting.org
+- Parallel sampling for PAFI and OH-TST: https://github.com/OmniPotentRPC/rgflux/blob/develop/docs/orgmode/howto/pafi-ohtst-parallel-sampling.org
+- Check convergence of a PAFI or OH-TST run: https://github.com/OmniPotentRPC/rgflux/blob/develop/docs/orgmode/howto/pafi-ohtst-checking-convergence.org
 
 * Sample hyperplanes with LAMMPS
 =howto/lammps-hyperplane= configures =LammpsHyperplaneSampler= through rgpot's pinned =PotentialConfig= profile. lammpc keeps one in-process LAMMPS instance for the ensemble and applies the plane to position, velocity, and force on every BAOAB step. The =lammps= Cargo feature is opt-in.

@@ -196,7 +196,19 @@ trigger factor is 0.
 `howto/npt-lattice` is `npt_lattice`: Langevin dynamics with a Berendsen barostat that samples the zero-pressure lattice of a crystal. The report carries the mean lattice parameter and pressure with blocking standard errors, and `pressure_converged` is an indicative screen, not a proof of equilibrium. `NptConfig` is non-exhaustive and the seed expands through SplitMix64.
 
 ## Rates and free energies
-PAFI, OH-TST, Bennett-Chandler shooting and the defect-pair rate catalogue live in rgflux, which drives the `PointSurface`, `Hyperplane` and `HyperplaneSampler` types of this crate. Their guides are in the rgflux documentation, https://omnipotentrpc.github.io/rgflux/.
+PAFI, OH-TST, Bennett-Chandler shooting and the defect-pair rate catalogue live in rgflux, which drives the `PointSurface`, `Hyperplane` and `HyperplaneSampler` types of this crate. Their guides are in the rgflux documentation, https://github.com/OmniPotentRPC/rgflux.
+
+The guides that moved there from this documentation:
+
+- PAFI tutorial: a free-energy profile and a rate on an analytic surface: https://github.com/OmniPotentRPC/rgflux/blob/develop/docs/orgmode/tutorials/pafi.org
+- OH-TST tutorial: plane optimisation to a rate: https://github.com/OmniPotentRPC/rgflux/blob/develop/docs/orgmode/tutorials/oh-tst.org
+- Free-energy profile along a path (PAFI): https://github.com/OmniPotentRPC/rgflux/blob/develop/docs/orgmode/howto/pafi.org
+- Optimal hyperplanar transition state theory: https://github.com/OmniPotentRPC/rgflux/blob/develop/docs/orgmode/howto/oh-tst.org
+- Defect-pair hop rates: https://github.com/OmniPotentRPC/rgflux/blob/develop/docs/orgmode/howto/defect-pair-rates.org
+- Use an rgpot potential: https://github.com/OmniPotentRPC/rgflux/blob/develop/docs/orgmode/howto/rgpot.org
+- Restart a PAFI or OH-TST run: https://github.com/OmniPotentRPC/rgflux/blob/develop/docs/orgmode/howto/pafi-ohtst-restarting.org
+- Parallel sampling for PAFI and OH-TST: https://github.com/OmniPotentRPC/rgflux/blob/develop/docs/orgmode/howto/pafi-ohtst-parallel-sampling.org
+- Check convergence of a PAFI or OH-TST run: https://github.com/OmniPotentRPC/rgflux/blob/develop/docs/orgmode/howto/pafi-ohtst-checking-convergence.org
 
 ## Sample hyperplanes with LAMMPS
 `howto/lammps-hyperplane` configures `LammpsHyperplaneSampler` through rgpot's pinned `PotentialConfig` profile. lammpc keeps one in-process LAMMPS instance for the ensemble and applies the plane to position, velocity, and force on every BAOAB step. The `lammps` Cargo feature is opt-in.
@@ -468,6 +480,12 @@ Every public configuration struct, its public fields, and the corresponding chai
 | `VelocitySofteningConfig` | `displacement` (`with_displacement`), `mixing` (`with_mixing`), `steps` (`with_steps`) |
 | `ZoomConfig` | `after` (`with_after`), `alpha` (`with_alpha`), `cubic` (`with_cubic`), `offset` (`with_offset`), `stability` (`with_stability`) |
 
+## Rate-method types
+The type references of the rate methods moved to rgflux with the methods:
+
+- PAFI types: https://github.com/OmniPotentRPC/rgflux/blob/develop/docs/orgmode/reference/pafi.org
+- OH-TST types: https://github.com/OmniPotentRPC/rgflux/blob/develop/docs/orgmode/reference/ohtst.org
+
 ## C ABI (feature `capi`)
 This section lists the entry points, codes and flags of `include/rgsaddle.h`.
 A C host reaches them through the application binary interface (ABI).
@@ -647,6 +665,12 @@ The importable package is `rgsaddle`. `rgsaddle._core` is the nanobind extension
 # Explanation (`docs/orgmode/explanation.org`)
 
 > Mathematical and numerical design of band, string, and minimum-mode methods
+
+## Rates and free energies
+The explanations of the rate methods moved to rgflux with the methods:
+
+- PAFI, OH-TST and harmonic TST: https://github.com/OmniPotentRPC/rgflux/blob/develop/docs/orgmode/explanation/pafi-ohtst.org
+- Exact references for OH-TST and PAFI: https://github.com/OmniPotentRPC/rgflux/blob/develop/docs/orgmode/explanation/ohtst-pafi-exact.org
 
 ## Band and minimum-mode
 The band and the minimum-mode search assemble a force and ask `rgmin::Solver` for one step. Hosts interleave trust regions, drift budgets, acquisition, or a hybrid minimum-mode following (MMF) between steps. `run` is a loop over `step`. The shared reflection, the point presets, and the chain are in [one stencil](explanation/one-stencil.html).
@@ -2861,7 +2885,7 @@ does not name a pair style, element, or crystal.
 `LammpsHyperplaneSampler` implements `HyperplaneSampler`: `sample_hyperplane`
 takes a `Hyperplane` and a `HyperplaneSampleBudget` and returns the
 `HyperplaneEnsemble` of records. The PAFI and OH-TST estimators that consume
-those records are in rgflux (https://omnipotentrpc.github.io/rgflux/), whose
+those records are in rgflux (https://github.com/OmniPotentRPC/rgflux), whose
 `pafi::cartesian::average_hyperplane_with_sampler` and
 `ohtst::sample_plane_with_sampler` take this sampler.
 

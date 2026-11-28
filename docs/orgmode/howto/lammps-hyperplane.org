@@ -58,7 +58,7 @@ does not name a pair style, element, or crystal.
 =LammpsHyperplaneSampler= implements =HyperplaneSampler=: =sample_hyperplane=
 takes a =Hyperplane= and a =HyperplaneSampleBudget= and returns the
 =HyperplaneEnsemble= of records. The PAFI and OH-TST estimators that consume
-those records are in rgflux (https://omnipotentrpc.github.io/rgflux/), whose
+those records are in rgflux (https://github.com/OmniPotentRPC/rgflux), whose
 =pafi::cartesian::average_hyperplane_with_sampler= and
 =ohtst::sample_plane_with_sampler= take this sampler.
 

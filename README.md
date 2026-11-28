@@ -179,7 +179,7 @@ inverted force is not its potential.
 
 ## Rates and free energies
 
-PAFI, OH-TST, Bennett-Chandler shooting and the defect-pair rates live in [rgflux](https://omnipotentrpc.github.io/rgflux/), which drives the `PointSurface`, `ArcPath`, `Hyperplane` and `HyperplaneSampler` types of this crate.
+PAFI, OH-TST, Bennett-Chandler shooting and the defect-pair rates live in [rgflux](https://github.com/OmniPotentRPC/rgflux), which drives the `PointSurface`, `ArcPath`, `Hyperplane` and `HyperplaneSampler` types of this crate.
 `ArcPath::from_positions` takes the images of a converged band as the path those estimators sample along.
 
 ## Validation
