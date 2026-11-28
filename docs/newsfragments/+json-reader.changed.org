@@ -1,0 +1,1 @@
+=json= is a documented public module holding the small JSON reader (=Json=, =parse_json=, =obj_get=, =required_f64=, =required_str=, =required_matrix=) that the strain-response and LAMMPS thermostat records use. The same items were hidden under =strain_rate= and are no longer there.

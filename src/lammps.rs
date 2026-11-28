@@ -14,7 +14,7 @@ use ndarray::{Array1, Array2, ArrayView1};
 use rgpot_core::profile::{ProfileRequest, encode_force_input, library_candidates};
 
 use crate::hyperplane_ti::THERMODYNAMIC_DERIVATIVE;
-use crate::strain_rate::{parse_json, required_f64, required_str};
+use crate::json::{parse_json, required_f64, required_str};
 use crate::{
     Hyperplane, HyperplaneCoordinates, HyperplaneEnsemble, HyperplaneObservation,
     HyperplaneSampleBudget, HyperplaneSampler, SaddleError,

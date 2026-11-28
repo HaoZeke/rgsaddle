@@ -88,6 +88,7 @@ pub mod geodesic;
 pub mod hyperplane_ti;
 pub mod idpp;
 pub mod indexk;
+pub mod json;
 #[cfg(feature = "lammps")]
 pub mod lammps;
 pub mod line_neb;
