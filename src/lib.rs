@@ -67,6 +67,7 @@ mod bennett;
 mod ohtst;
 #[cfg(feature = "capi")]
 mod pafi;
+mod vec3;
 
 pub mod arc_path;
 pub mod art;
