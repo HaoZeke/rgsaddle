@@ -58,13 +58,52 @@ pub struct BandForces {
 /// decides which image climbs. With [`BandConfig::fixed_atoms`] set the
 /// fixed rows of the force are zero, and endpoints that place a fixed
 /// atom differently are refused.
+///
+/// With [`BandConfig::remove_rotation_and_translation`] the band is
+/// copied, each image is fitted onto the previous one, and the force
+/// and the tangent are rotated back by the transpose of that rotation.
+/// The energies belong to the fitted images.
+///
+/// The surface force on the fitted images, rotated back by the
+/// transpose of the fit rotation, is the force in the caller's frame
+/// when the energy is invariant under rigid motion. The projected NEB
+/// force built from that surface force is expressed in the caller
+/// frame and is not the derivative of any energy. A lab-frame field is
+/// not invariant under the fit, so this return value leaves that
+/// dependence out.
+/// A cell, a solid, a fixed atom, a free end, or fewer than three atoms
+/// is refused on this path, including a band of fewer than three images.
 pub fn band_forces<S: BandSurface + ?Sized>(
     config: &BandConfig,
     surface: &S,
     positions: ArrayView2<f64>,
     ci: Option<usize>,
 ) -> Result<BandForces, SaddleError> {
-    band_forces_with_gate(config, surface, positions, ci, ForceGate::LinfNorm)
+    if !config.remove_rotation_and_translation {
+        return band_forces_with_gate(config, surface, positions, ci, ForceGate::LinfNorm);
+    }
+    let n_images = positions.nrows();
+    let dof = positions.ncols();
+    if dof != 0 && dof.is_multiple_of(3) {
+        crate::band::rigid::reject(config, dof)?;
+    }
+    if n_images < 3 || dof == 0 || !dof.is_multiple_of(3) {
+        return band_forces_with_gate(config, surface, positions, ci, ForceGate::LinfNorm);
+    }
+    let placed = crate::band::rigid::place(positions)?;
+    let mut out = band_forces_with_gate(
+        config,
+        surface,
+        placed.positions.view(),
+        ci,
+        ForceGate::LinfNorm,
+    )?;
+    crate::band::rigid::rotate_forces_back(&mut out.force, &mut out.tangents, &placed.rotations)?;
+    out.max_force = out
+        .force
+        .iter()
+        .fold(0.0_f64, |max, value| max.max(value.abs()));
+    Ok(out)
 }
 
 fn band_forces_with_gate<S: BandSurface + ?Sized>(

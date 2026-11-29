@@ -664,6 +664,11 @@ impl BandSession {
         if let Some(fe) = &free_end {
             check_free_end(&self.config, fe)?;
         }
+        if free_end.is_some() && self.config.remove_rotation_and_translation {
+            return Err(SaddleError::Invalid(
+                "remove_rotation_and_translation is not combined with a free end".into(),
+            ));
+        }
         self.config.free_end = free_end;
         self.free_end_state = FreeEndState::default();
         self.restart();

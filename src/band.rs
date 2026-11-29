@@ -28,6 +28,7 @@ mod free_end;
 mod growing_string;
 mod min_mode;
 mod pair_model;
+pub(crate) mod rigid;
 mod saddle_check;
 mod string;
 mod zoom;
@@ -411,6 +412,53 @@ pub struct BandConfig {
     /// set in [`BandConfig::fixed_atoms`] keeps the mean whatever this
     /// flag says.
     pub remove_translation: bool,
+    /// Fit each image onto the previous one before tangents and springs
+    /// are built. Off by default.
+    ///
+    /// The fit translates the centroid and applies the proper rotation
+    /// of Kabsch, Acta Cryst. A 32, 922 (1976),
+    /// doi:10.1107/S0567739476001873. Image 0 is unchanged. Each later
+    /// image, including the last, is placed on its neighbour. That
+    /// proper rotation is the one `minimize_rotation_and_translation`
+    /// applies on a free, non-periodic band. A collinear cloud leaves
+    /// rotation about its axis undetermined. The fit then keeps the
+    /// residual minimizer closest to the identity, so a pure
+    /// translation is not twisted about that axis.
+    ///
+    /// A session writes the fit when it is built, when
+    /// [`BandSession::set_positions`] replaces the band, and at the
+    /// start of each step, so that step's tangent and spring see the
+    /// fitted images. A coordinate change at or below
+    /// `RIGID_FIT_TOL` times the largest absolute coordinate
+    /// is left unwritten. A written fit clears the endpoint energies,
+    /// the last evaluation and the dynamic answers, then drops the
+    /// solver's cached evaluation. Trial geometries inside one step
+    /// are not refitted.
+    /// [`BandSession::set_positions`] fits a candidate and assigns it
+    /// only after that fit succeeds, so an error leaves the stored
+    /// band and its state unchanged. A fit that moves an interior
+    /// coordinate by more than `RIGID_HISTORY_TOL` times that
+    /// same scale drops quasi-Newton history. A smaller written fit
+    /// keeps that history. The product endpoint is not a solver
+    /// coordinate, so a fit that moves only that image leaves the
+    /// history. The fit at the start of a step uses the same rule.
+    /// The first fit runs before the solver
+    /// is built, so it does not meet a stored history. A surface error
+    /// while the band step is still driving leaves the positions from
+    /// before that step. The saddle certificate runs after that geometry
+    /// is committed.
+    ///
+    /// [`crate::band_forces`] fits a copy and rotates the force and the
+    /// tangent back by the transpose of the placement rotation. The
+    /// surface force rotated back that way is the caller-frame force
+    /// when the energy is invariant under rigid motion. The projected
+    /// NEB force built from it is expressed in the caller frame and is
+    /// not the derivative of any energy. The energies are those of the
+    /// fitted images.
+    ///
+    /// A cell, a solid-state block, a fixed atom, a free end, or fewer
+    /// than three atoms is [`crate::SaddleError::Invalid`].
+    pub remove_rotation_and_translation: bool,
     /// Per-step refine stepper ([`StepRefine`]). `None`, the default,
     /// steps with [`BandConfig::method`] alone.
     pub refine: Option<StepRefine>,
@@ -514,6 +562,7 @@ with_setters!(BandConfig {
     with_force_tol => force_tol: val f64,
     with_max_move => max_move: val f64,
     with_remove_translation => remove_translation: val bool,
+    with_remove_rotation_and_translation => remove_rotation_and_translation: val bool,
     with_method => method: val Method,
     with_refine => refine: opt StepRefine,
     with_solid => solid: opt SolidState,
@@ -645,6 +694,7 @@ impl Default for BandConfig {
             force_tol: 1e-3,
             max_move: 0.2,
             remove_translation: true,
+            remove_rotation_and_translation: false,
             method: Method::fire(rgmin::FireKind::V2),
             refine: None,
             solid: None,
@@ -848,9 +898,10 @@ pub struct BandReport {
 /// measured win; a per-image surface implements this with a loop).
 ///
 /// Rows are interior images only, once the endpoint energies are
-/// cached. The endpoints (band rows 0 and `n_images - 1`) never move,
-/// their gradients are never read, and their energies feed only the
-/// tangent, so the session evaluates them once: the first call after
+/// cached. The optimizer does not step the endpoints (band rows 0 and
+/// `n_images - 1`). Their gradients are never read, and their energies
+/// feed only the tangent, so the session evaluates them once: the first
+/// call after
 /// [`BandSession::new`], [`BandSession::reset`], or a
 /// [`BandSession::set_positions`] that moved an endpoint carries the
 /// whole band (`positions.nrows() == n_images`, row `r` is image
@@ -858,6 +909,10 @@ pub struct BandReport {
 /// in order (row `r` is image `r + 1`). A host that keys per-image
 /// state (orbitals, densities) on the image index tells the two apart
 /// by the row count.
+/// [`BandConfig::remove_rotation_and_translation`] can still rewrite
+/// every image after the first onto its neighbour at the start of a
+/// step. A fit that writes a coordinate drops the endpoint cache, and
+/// the next evaluation carries the whole band.
 pub trait BandSurface: Sync {
     /// Fill `energies[r]` and row `r` of `gradients` for each row `r` of
     /// `positions`.
@@ -989,7 +1044,9 @@ struct BandState {
     /// Max abs projected-force component at the most recent assembly.
     last_max_force: Mutex<f64>,
     /// Endpoint energies; valid while `Some`. The endpoints never
-    /// move, so one evaluation serves every later step.
+    /// move, so one evaluation serves every later step, except that
+    /// [`BandConfig::remove_rotation_and_translation`] places the
+    /// product endpoint on its neighbour and clears this cache.
     endpoints: Mutex<Option<[f64; 2]>>,
     /// The last surface answer. An oracle call at the same interior
     /// reassembles from it instead of calling the surface, so a host
@@ -3234,7 +3291,9 @@ fn build_step_switch(
 }
 
 /// Stepping band relaxation over an rgmin solver. Endpoints (rows 0
-/// and `n_images - 1`) never move.
+/// and `n_images - 1`) never move, except that
+/// [`BandConfig::remove_rotation_and_translation`] places the product
+/// endpoint rigidly on its neighbour.
 ///
 /// # Examples
 ///
@@ -3375,6 +3434,7 @@ impl BandSession {
         if !initial.iter().all(|v| v.is_finite()) {
             return Err(SaddleError::NonFinite("band positions"));
         }
+        rigid::reject(&config, dof)?;
         check_fixed(&config, initial.view())?;
         let method = if config.quickmin {
             Method::QuickMin
@@ -3427,7 +3487,13 @@ impl BandSession {
                 "band time step must be positive and finite".into(),
             ));
         }
-        let (positions, solid) = prepare_solid(&config, initial)?;
+        let (mut positions, solid) = prepare_solid(&config, initial)?;
+        if config.has_fixed() {
+            pin_fixed_rows(&config.fixed_atoms, &mut positions);
+        }
+        if config.remove_rotation_and_translation {
+            rigid::fit_in_place(&mut positions)?;
+        }
         let segment = if solid.is_some() { dof + 9 } else { dof };
         let interior_dof = (n_images - 2) * segment;
         let solver = build_solver(&config, &method, interior_dof);
@@ -3478,6 +3544,7 @@ impl BandSession {
                     .into(),
             ));
         }
+        rigid::reject(&candidate, self.positions.ncols())?;
         check_fixed(&candidate, self.positions.view())?;
         self.config.fixed_atoms = candidate.fixed_atoms;
         self.state.fixed = if self.config.has_fixed() {
@@ -4071,10 +4138,20 @@ impl BandSession {
     /// moved endpoint drops the endpoint energies (the next evaluation
     /// carries the whole band); a moved interior image drops the last
     /// evaluation. Optimizer history survives; call
-    /// [`BandSession::restart`] to drop it as well. With atoms fixed the
-    /// new endpoints must agree on each of them, as at
-    /// [`BandSession::new`], and the interior images take the first
-    /// image's fixed coordinates.
+    /// [`BandSession::restart`] to drop it as well. With
+    /// [`BandConfig::remove_rotation_and_translation`] the replacement
+    /// is fitted before it is stored. The fit runs on a copy: a failure
+    /// leaves the stored geometry and the session state unchanged. A
+    /// written fit clears the endpoint energies, the last evaluation
+    /// and the dynamic answers before the history test. A move of an
+    /// interior coordinate by more than `RIGID_HISTORY_TOL` times the
+    /// largest absolute coordinate then drops quasi-Newton history. A
+    /// smaller written fit keeps that history and drops the solver's
+    /// cached evaluation. A fit that moves only the product endpoint
+    /// does not drop history: that image is not a solver coordinate.
+    /// With atoms fixed the new endpoints
+    /// must agree on each of them, as at [`BandSession::new`], and the
+    /// interior images take the first image's fixed coordinates.
     pub fn set_positions(&mut self, mut positions: Array2<f64>) -> Result<(), SaddleError> {
         if positions.dim() != self.positions.dim() {
             return Err(SaddleError::Shape("set_positions shape".into()));
@@ -4084,14 +4161,23 @@ impl BandSession {
         }
         check_fixed(&self.config, positions.view())?;
         pin_fixed_rows(&self.state.fixed, &mut positions);
+        let shift = if self.config.remove_rotation_and_translation {
+            rigid::reject(&self.config, positions.ncols())?;
+            rigid::fit_in_place(&mut positions)?
+        } else {
+            None
+        };
         let n_images = positions.nrows();
         let mut moved = false;
+        // A written fit is stored exactly. The host-resync tolerance
+        // would otherwise drop a small cloud's rotation.
+        let row_tol = if shift.is_some() { 0.0 } else { SAME_ROW_TOL };
         for (i, new_row) in positions.outer_iter().enumerate() {
             let mut diff = &new_row - &self.positions.row(i);
             if let Some(cell) = &self.config.cell {
                 cell.minimum_image(&mut diff);
             }
-            if diff.iter().all(|d| d.abs() <= SAME_ROW_TOL) {
+            if diff.iter().all(|d| d.abs() <= row_tol) {
                 continue;
             }
             self.positions.row_mut(i).assign(&new_row);
@@ -4115,7 +4201,50 @@ impl BandSession {
             self.saddle.forget();
             self.clear_string_state();
         }
+        if let Some(shift) = shift {
+            self.commit_rigid_shift(shift);
+        }
         Ok(())
+    }
+
+    /// Place each image on the previous one when
+    /// [`BandConfig::remove_rotation_and_translation`] is set.
+    ///
+    /// Every written fit clears the endpoint energies, the last
+    /// evaluation and the dynamic answers, on
+    /// [`BandSession::set_positions`] and at the start of a step,
+    /// before the history test. An interior jump above the history
+    /// limit then drops quasi-Newton history. A smaller written fit
+    /// keeps that history and drops the solver's cached evaluation.
+    /// The product endpoint is outside that jump: the solver does not
+    /// step it, so moving only that image leaves the history.
+    fn fit_rigid_neighbours(&mut self) -> Result<(), SaddleError> {
+        if !self.config.remove_rotation_and_translation {
+            return Ok(());
+        }
+        rigid::reject(&self.config, self.positions.ncols())?;
+        let Some(shift) = rigid::fit_in_place(&mut self.positions)? else {
+            return Ok(());
+        };
+        self.commit_rigid_shift(shift);
+        Ok(())
+    }
+
+    /// Drop the caches a written neighbour fit invalidates.
+    fn commit_rigid_shift(&mut self, shift: rigid::RigidShift) {
+        self.state.set_endpoints(None);
+        self.state.drop_last();
+        self.state.dynamic_run().clear_answers();
+        self.invalidate_stale_exp();
+        if shift.max_interior_abs > shift.history_limit {
+            self.forget_solver_state();
+            self.refine = min_mode::RefineState::default();
+            self.saddle.forget();
+            self.unmoved = 0;
+            self.clear_string_state();
+        } else {
+            self.forget_solver_evaluation();
+        }
     }
 
     /// The model-update boundary: drop quasi-Newton history, the
@@ -4529,6 +4658,29 @@ impl BandSession {
     }
 
     fn step_inner<S: BandSurface>(&mut self, surface: &S) -> Result<BandReport, SaddleError> {
+        // The neighbour fit is part of the step. Every error return,
+        // including one after the interior rows are scattered, puts
+        // those pre-fit rows back before the error leaves this function.
+        let pre_fit = self
+            .config
+            .remove_rotation_and_translation
+            .then(|| self.positions.clone());
+        let result = (|| {
+            self.fit_rigid_neighbours()?;
+            self.drive_fitted_step(surface)
+        })();
+        if result.is_err()
+            && let Some(pre_fit) = &pre_fit
+        {
+            self.positions.assign(pre_fit);
+        }
+        result
+    }
+
+    fn drive_fitted_step<S: BandSurface>(
+        &mut self,
+        surface: &S,
+    ) -> Result<BandReport, SaddleError> {
         if self.solid.is_some() {
             if self.rtr.is_some() {
                 return Err(SaddleError::Invalid(
@@ -4677,7 +4829,14 @@ impl BandSession {
             check_moved(&self.state, &before, &x, self.config.force_tol)?;
         }
         self.scatter_interior(x.view());
-        self.iteration += 1;
+        // The unfitted step counts the iteration here, before a later
+        // error from the metric, the assembly or the refine latch, as
+        // the step did before the neighbour fit existed. The fitted
+        // step counts it only after that work succeeds: a failure
+        // restores the positions from before the fit.
+        if !self.config.remove_rotation_and_translation {
+            self.iteration += 1;
+        }
         self.refresh_exp(surface)?;
 
         // A solver that ends on a point it did not evaluate last (a
@@ -4699,6 +4858,9 @@ impl BandSession {
         };
         if !self.zoom_latch(status) {
             self.refine_latch(status)?;
+        }
+        if self.config.remove_rotation_and_translation {
+            self.iteration += 1;
         }
         Ok(BandReport {
             status,
@@ -6404,5 +6566,62 @@ mod tests {
         assert_eq!(aged_step.surface_rows, fresh_step.surface_rows);
         assert_eq!(aged_step.status, fresh_step.status);
         assert_eq!(aged.positions(), fresh.positions());
+    }
+
+    fn aligned_trimer() -> Array2<f64> {
+        let image = [0.0, 0.0, 0.0, 1.0, 0.2, 0.0, 0.2, 1.1, 0.1];
+        let mut rows = Vec::with_capacity(27);
+        for _ in 0..3 {
+            rows.extend_from_slice(&image);
+        }
+        Array2::from_shape_vec((3, 9), rows).expect("band")
+    }
+
+    fn session_with_one_pair(positions: Array2<f64>) -> BandSession {
+        let config = BandConfig::default()
+            .with_method(Method::lbfgs())
+            .with_climbing(None)
+            .with_min_mode(None)
+            .with_saddle_check(None)
+            .with_remove_rotation_and_translation(true);
+        let mut session = BandSession::new(config, positions).expect("band");
+        let s = Array1::ones(9);
+        let y = Array1::ones(9);
+        assert!(session.solver.push_pair(s.view(), y.view()));
+        assert_eq!(session.solver.pair_count(), 1);
+        session
+    }
+
+    #[test]
+    fn a_written_fit_above_the_history_limit_drops_quasi_newton_history() {
+        let mut positions = aligned_trimer();
+        let mut session = session_with_one_pair(positions.clone());
+        let before = positions[(1, 0)];
+        positions[(1, 0)] += 0.5;
+        session.set_positions(positions).expect("fit");
+        assert!((session.positions[(1, 0)] - (before + 0.5)).abs() > 0.1);
+        assert_eq!(session.solver.pair_count(), 0);
+    }
+
+    #[test]
+    fn a_written_fit_below_the_history_limit_keeps_quasi_newton_history() {
+        let mut positions = aligned_trimer();
+        let mut session = session_with_one_pair(positions.clone());
+        let before = positions[(1, 0)];
+        positions[(1, 0)] += 1.0e-5;
+        session.set_positions(positions).expect("fit");
+        assert!((session.positions[(1, 0)] - (before + 1.0e-5)).abs() > 1.0e-8);
+        assert_eq!(session.solver.pair_count(), 1);
+    }
+
+    #[test]
+    fn a_fit_that_moves_only_the_product_keeps_quasi_newton_history() {
+        let mut positions = aligned_trimer();
+        let mut session = session_with_one_pair(positions.clone());
+        let before = positions[(2, 0)];
+        positions[(2, 0)] += 0.5;
+        session.set_positions(positions).expect("fit");
+        assert!((session.positions[(2, 0)] - (before + 0.5)).abs() > 0.1);
+        assert_eq!(session.solver.pair_count(), 1);
     }
 }
