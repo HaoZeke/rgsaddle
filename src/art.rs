@@ -671,6 +671,17 @@ pub struct ArtSeed {
     pub mask: Array1<f64>,
 }
 
+impl ArtSeed {
+    /// The unit push direction of this seed: `seed` times `mask`, element
+    /// by element, divided by its Euclidean norm.
+    ///
+    /// This is the direction [`ArtSession`] starts from. See
+    /// [`masked_direction`] for the errors.
+    pub fn direction(&self) -> Result<Array1<f64>, SaddleError> {
+        masked_direction(self.seed.view(), self.mask.view())
+    }
+}
+
 /// Mask of ones.
 #[must_use]
 pub fn full_mask(n: usize) -> Array1<f64> {
@@ -775,7 +786,7 @@ impl ArtSession {
                 "identical-atom ART comparison accepts at most {PERMUTATION_ATOM_CAP} atoms"
             )));
         }
-        let direction = masked_direction(&seed, &mask)?;
+        let direction = masked_direction(seed.view(), mask.view())?;
         if direction.len() != minimum.len() {
             return Err(SaddleError::Shape("ART seed must match the minimum".into()));
         }
@@ -1497,7 +1508,34 @@ fn assign_duplicates(
     Ok(duplicates)
 }
 
-fn masked_direction(seed: &Array1<f64>, mask: &Array1<f64>) -> Result<Array1<f64>, SaddleError> {
+/// Unit vector along `seed` times `mask`, element by element.
+///
+/// A zero mask entry drops that coordinate from the push. [`ArtSession`]
+/// starts every event from this vector, and a host that plans its own
+/// starts can form the same one.
+///
+/// # Errors
+///
+/// [`SaddleError::Shape`] when the arrays differ in length or are empty,
+/// [`SaddleError::NonFinite`] when either holds a non-finite value, and
+/// [`SaddleError::Invalid`] when the masked seed has no length.
+///
+/// # Examples
+///
+/// ```
+/// use ndarray::array;
+/// use rgsaddle::art::{atom_mask, masked_direction};
+///
+/// let seed = array![3.0, 0.0, 4.0, 7.0, 7.0, 7.0];
+/// let mask = atom_mask(6, &[0])?;
+/// let direction = masked_direction(seed.view(), mask.view())?;
+/// assert_eq!(direction, array![0.6, 0.0, 0.8, 0.0, 0.0, 0.0]);
+/// # Ok::<(), rgsaddle::SaddleError>(())
+/// ```
+pub fn masked_direction(
+    seed: ArrayView1<f64>,
+    mask: ArrayView1<f64>,
+) -> Result<Array1<f64>, SaddleError> {
     if seed.len() != mask.len() || seed.is_empty() {
         return Err(SaddleError::Shape(
             "ART seed and mask must share a nonzero length".into(),
@@ -2830,5 +2868,36 @@ mod tests {
         .unwrap();
         session.run(&surface, 80).unwrap();
         session.force_calls()
+    }
+
+    #[test]
+    fn masked_direction_is_the_unit_vector_of_the_masked_seed() {
+        let seed = array![3.0, 0.0, 4.0, 7.0, 7.0, 7.0];
+        let mask = atom_mask(6, &[0]).unwrap();
+        let direction = masked_direction(seed.view(), mask.view()).unwrap();
+        assert_eq!(direction, array![0.6, 0.0, 0.8, 0.0, 0.0, 0.0]);
+        let from_seed = ArtSeed {
+            seed: seed.clone(),
+            mask: mask.clone(),
+        }
+        .direction()
+        .unwrap();
+        assert_eq!(from_seed, direction);
+        // A fractional weight scales its coordinate before the norm.
+        let weighted =
+            masked_direction(array![1.0, 1.0, 0.0].view(), array![1.0, 0.75, 1.0].view()).unwrap();
+        assert!((weighted[0] - 0.8).abs() < 1e-15 && (weighted[1] - 0.6).abs() < 1e-15);
+        assert!(matches!(
+            masked_direction(array![1.0, 2.0].view(), array![1.0].view()),
+            Err(SaddleError::Shape(_))
+        ));
+        assert!(matches!(
+            masked_direction(array![1.0, f64::NAN].view(), array![1.0, 1.0].view()),
+            Err(SaddleError::NonFinite(_))
+        ));
+        assert!(matches!(
+            masked_direction(array![1.0, 2.0, 3.0].view(), array![0.0, 0.0, 0.0].view()),
+            Err(SaddleError::Invalid(_))
+        ));
     }
 }
