@@ -283,9 +283,9 @@ pub fn trust_update(
 /// ratio 1 and leaves `radius` unchanged. Otherwise the ratio is
 /// `actual / predicted` and the radius is [`trust_update`] of the same
 /// pair. A non-finite prediction reports ratio 0 and leaves `radius`
-/// unchanged: `f64::NAN` fails the absolute-value comparison, so it is
-/// not treated as the small-prediction case. The Sella steps refuse a
-/// non-finite prediction before they call this function.
+/// unchanged because the finiteness check returns before the ratio is
+/// formed. The Sella steps refuse a non-finite prediction before they
+/// call this function.
 pub(crate) fn accepted_trust(
     radius: f64,
     predicted: f64,
