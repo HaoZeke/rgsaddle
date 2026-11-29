@@ -135,7 +135,7 @@ pub use arc_path::{
 pub use art::{
     ArtBatch, ArtConfig, ArtDuplicate, ArtForceCall, ArtOutcome, ArtPhase, ArtReport,
     ArtReversibility, ArtSeed, ArtSession, ArtStatus, atom_mask, connection_verdict, full_mask,
-    run_events, structure_distance,
+    masked_direction, run_events, structure_distance,
 };
 pub use autoneb::{AutoNeb, AutoNebInterpolant, AutoNebReport, AutoNebTuning};
 pub use band::{
@@ -281,6 +281,7 @@ pub mod force;
 pub mod force_match;
 pub mod geom;
 pub mod internal;
+pub mod kabsch;
 pub mod kappa;
 pub mod linalg;
 pub mod mass_weighted;

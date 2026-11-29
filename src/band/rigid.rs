@@ -6,20 +6,8 @@
 
 use ndarray::{Array1, Array2, ArrayView2};
 
-#[cfg(test)]
-use std::cell::Cell;
-
 use crate::error::SaddleError;
-use crate::internal::{jacobi4, kabsch_f};
-
-// Hits of the all-zero spectrum return on this thread. Jacobi keeps the
-// identity basis for that matrix, so a placement check does not show the
-// branch was taken. Other tests meet the same spectrum, so a process-wide
-// counter would count their hits as well.
-#[cfg(test)]
-thread_local! {
-    static ZERO_SPECTRUM_HITS: Cell<usize> = const { Cell::new(0) };
-}
+use crate::kabsch::kabsch_rotation;
 
 use super::BandConfig;
 
@@ -36,13 +24,6 @@ pub(crate) const RIGID_FIT_TOL: f64 = 1e-8;
 /// every written fit. The same rule applies to `set_positions` and
 /// to the fit at the start of a step.
 pub(crate) const RIGID_HISTORY_TOL: f64 = 1e-3;
-
-/// Relative gap for a tied quaternion eigenvalue.
-///
-/// The Kabsch matrix scales with the square of the coordinates, so an
-/// absolute gap treats every eigenvalue of a small cloud as tied. This
-/// is the same fraction the internal-coordinate chart uses.
-const QUATERNION_TIE: f64 = 1e-10;
 
 /// Fitted copy of a band and the proper rotation that placed each image.
 pub(crate) struct Placed {
@@ -234,7 +215,7 @@ fn align_onto(
     let c_reference = centroid(reference, atoms);
     let src = centered(moving, c_moving, atoms);
     let dst = centered(reference, c_reference, atoms);
-    let rotation = kabsch(&src, &dst, atoms)?;
+    let rotation = kabsch_rotation(&src, &dst, atoms)?;
     let mut fitted = vec![0.0; moving.len()];
     for atom in 0..atoms {
         let p = [src[3 * atom], src[3 * atom + 1], src[3 * atom + 2]];
@@ -273,171 +254,6 @@ fn centered(flat: &[f64], centre: [f64; 3], atoms: usize) -> Vec<f64> {
     out
 }
 
-/// Proper rotation taking the centered `source` cloud onto `target`.
-///
-/// The quaternion is an eigenvector of the Kabsch matrix. The tie window
-/// is [`QUATERNION_TIE`] times the largest absolute eigenvalue. Inside
-/// that window the fit keeps the rotation of least residual, and, when
-/// those residuals tie, the quaternion in that subspace closest to the
-/// identity. An all-zero spectrum has no orientation and returns the
-/// identity. A collinear cloud leaves rotation about its axis
-/// undetermined, and that choice does not twist a pure translation.
-fn kabsch(source: &[f64], target: &[f64], atoms: usize) -> Result<[[f64; 3]; 3], SaddleError> {
-    let rows =
-        |flat: &[f64]| Array2::from_shape_fn((atoms, 3), |(atom, axis)| flat[3 * atom + axis]);
-    let (values, vectors) = jacobi4(kabsch_f(&rows(source), &rows(target)));
-    if !values.iter().all(|value| value.is_finite()) {
-        return Err(SaddleError::NonFinite("quaternion spectrum"));
-    }
-    let spectrum = values
-        .iter()
-        .fold(0.0_f64, |scale, value| scale.max(value.abs()));
-    if spectrum == 0.0 {
-        #[cfg(test)]
-        ZERO_SPECTRUM_HITS.with(|hits| hits.set(hits.get() + 1));
-        return Ok(identity());
-    }
-    let max_value = values.iter().copied().fold(f64::NEG_INFINITY, f64::max);
-    let gap = QUATERNION_TIE * spectrum;
-    let tied: Vec<usize> = values
-        .iter()
-        .enumerate()
-        .filter_map(|(index, value)| (*value + gap >= max_value).then_some(index))
-        .collect();
-    let moment = source
-        .iter()
-        .chain(target.iter())
-        .map(|value| value * value)
-        .sum::<f64>();
-    // Narrower than the squared miss of a half turn whose out-of-line
-    // height still sits in the eigenvalue window, and wider than the
-    // roundoff of a collinear degeneracy.
-    let slack = 1.0e-20 * moment;
-    let mut best_residual = f64::INFINITY;
-    let mut scored = Vec::with_capacity(tied.len());
-    for index in tied {
-        let quaternion = unit_quaternion(&vectors, index)?;
-        let rotation = rotation_from_quaternion(quaternion)?;
-        let residual = squared_residual(&rotation, source, target, atoms);
-        if !residual.is_finite() {
-            return Err(SaddleError::NonFinite("rigid rotation"));
-        }
-        best_residual = best_residual.min(residual);
-        scored.push((index, residual, rotation, quaternion));
-    }
-    let minimizers: Vec<_> = scored
-        .iter()
-        .filter(|item| item.1 <= best_residual + slack)
-        .collect();
-    if minimizers.is_empty() {
-        return Err(SaddleError::NonFinite("rigid rotation"));
-    }
-    if minimizers.len() == 1 {
-        return Ok(minimizers[0].2);
-    }
-    let mut mixed = [0.0; 4];
-    for item in &minimizers {
-        let weight = vectors[0][item.0];
-        for row in 0..4 {
-            mixed[row] += weight * vectors[row][item.0];
-        }
-    }
-    let norm = mixed
-        .iter()
-        .map(|component| component * component)
-        .sum::<f64>()
-        .sqrt();
-    if norm.is_finite() && norm > 1.0e-12 {
-        if mixed[0] < 0.0 {
-            for component in &mut mixed {
-                *component = -*component;
-            }
-        }
-        for component in &mut mixed {
-            *component /= norm;
-        }
-        let rotation = rotation_from_quaternion(mixed)?;
-        let residual = squared_residual(&rotation, source, target, atoms);
-        if residual <= best_residual + slack {
-            return Ok(rotation);
-        }
-    }
-    let mut best_index = 0;
-    for (offset, item) in minimizers.iter().enumerate().skip(1) {
-        if item.3[0] > minimizers[best_index].3[0] {
-            best_index = offset;
-        }
-    }
-    Ok(minimizers[best_index].2)
-}
-
-fn unit_quaternion(vectors: &[[f64; 4]; 4], index: usize) -> Result<[f64; 4], SaddleError> {
-    let mut quaternion = [
-        vectors[0][index],
-        vectors[1][index],
-        vectors[2][index],
-        vectors[3][index],
-    ];
-    if quaternion[0] < 0.0 {
-        for component in &mut quaternion {
-            *component = -*component;
-        }
-    }
-    let norm = quaternion
-        .iter()
-        .map(|component| component * component)
-        .sum::<f64>()
-        .sqrt();
-    if !(norm.is_finite() && norm > 0.0) {
-        return Err(SaddleError::NonFinite("rigid rotation"));
-    }
-    for component in &mut quaternion {
-        *component /= norm;
-    }
-    Ok(quaternion)
-}
-
-fn rotation_from_quaternion(quaternion: [f64; 4]) -> Result<[[f64; 3]; 3], SaddleError> {
-    let (q0, q1, q2, q3) = (quaternion[0], quaternion[1], quaternion[2], quaternion[3]);
-    let rotation = [
-        [
-            q0 * q0 + q1 * q1 - q2 * q2 - q3 * q3,
-            2.0 * (q1 * q2 - q0 * q3),
-            2.0 * (q1 * q3 + q0 * q2),
-        ],
-        [
-            2.0 * (q1 * q2 + q0 * q3),
-            q0 * q0 - q1 * q1 + q2 * q2 - q3 * q3,
-            2.0 * (q2 * q3 - q0 * q1),
-        ],
-        [
-            2.0 * (q1 * q3 - q0 * q2),
-            2.0 * (q2 * q3 + q0 * q1),
-            q0 * q0 - q1 * q1 - q2 * q2 + q3 * q3,
-        ],
-    ];
-    if !rotation.iter().flatten().all(|value| value.is_finite()) {
-        return Err(SaddleError::NonFinite("rigid rotation"));
-    }
-    Ok(rotation)
-}
-
-fn squared_residual(rotation: &[[f64; 3]; 3], source: &[f64], target: &[f64], atoms: usize) -> f64 {
-    let mut acc = 0.0;
-    for atom in 0..atoms {
-        let point = [source[3 * atom], source[3 * atom + 1], source[3 * atom + 2]];
-        for row in 0..3 {
-            let mut mapped = 0.0;
-            for (col, component) in point.iter().enumerate() {
-                mapped += rotation[row][col] * component;
-            }
-            let delta = mapped - target[3 * atom + row];
-            acc += delta * delta;
-        }
-    }
-    acc
-}
-
 fn apply_transpose(coords: &mut [f64], rotation: &[[f64; 3]; 3], atoms: usize) {
     for atom in 0..atoms {
         let base = 3 * atom;
@@ -455,6 +271,7 @@ fn apply_transpose(coords: &mut [f64], rotation: &[[f64; 3]; 3], atoms: usize) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::kabsch::{QUATERNION_TIE, ZERO_SPECTRUM_HITS};
 
     fn cloud(atoms: usize) -> Vec<f64> {
         (0..atoms)

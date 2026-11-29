@@ -64,8 +64,10 @@ pub const NEGATIVE_CURVATURE: f64 = -1.0e-4;
 /// Squared overlap with the translational subspace that drops a mode.
 const TRANSLATION_OVERLAP2: f64 = 0.25;
 
-/// Boltzmann constant in eV/K. This is `k / e` with the SI values of `k` and `e`.
-pub const BOLTZMANN_EV_PER_K: f64 = 8.617333262145e-5;
+/// Boltzmann constant in eV/K. This is `k / e` with the exact SI values
+/// `k = 1.380649e-23 J/K` and `e = 1.602176634e-19 C`, rounded to the
+/// nearest double. It is the only definition in the crate.
+pub const BOLTZMANN_EV_PER_K: f64 = 8.617333262145177e-5;
 
 const ELEMENTARY_CHARGE_C: f64 = 1.602176634e-19;
 const ATOMIC_MASS_KG: f64 = 1.66053906660e-27;

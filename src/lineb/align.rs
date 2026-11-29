@@ -3,15 +3,15 @@
 //! The path length of a molecule is the mass-weighted distance after the
 //! optimal rigid motion is removed. The rotation is the Kabsch quaternion:
 //! the largest eigenvector of the 4×4 matrix built from the mass-weighted
-//! covariance, the same matrix eOn and ASE use for `align_to`, from the
-//! quaternion helpers of [`crate::internal`]. The rigid projection of a
+//! covariance, the same matrix eOn and ASE use for `align_to`, through
+//! [`crate::kabsch::kabsch_rotation`]. The rigid projection of a
 //! force is rgmin's, in the mass-weighted chart.
 
 use ndarray::{Array1, Array2, ArrayView1, ArrayView2};
 use rgmin::{RigidMode, RigidRequest, RigidWorkspace};
 
 use crate::error::SaddleError;
-use crate::internal::{jacobi4, kabsch_f};
+use crate::kabsch::kabsch_rotation;
 use crate::mass_metric::MassMetric;
 
 /// Rigid placement that takes one image onto the reference orientation.
@@ -111,7 +111,7 @@ fn align_to_reference(
     let com_ref = centre_of_mass(reference, metric, atoms)?;
     let centered = center(image, metric, com);
     let centered_ref = center(reference, metric, com_ref);
-    let rotation = kabsch(&centered, &centered_ref, atoms)?;
+    let rotation = kabsch_rotation(&centered.to_vec(), &centered_ref.to_vec(), atoms)?;
     let mut out = Array1::zeros(image.len());
     for atom in 0..atoms {
         let p = [
@@ -180,54 +180,6 @@ fn center(q: ArrayView1<f64>, metric: &MassMetric, com: [f64; 3]) -> Array1<f64>
         out[i] -= metric.sqrt_at(i) * com[i % 3];
     }
     out
-}
-
-fn kabsch(
-    source: &Array1<f64>,
-    target: &Array1<f64>,
-    atoms: usize,
-) -> Result<[[f64; 3]; 3], SaddleError> {
-    let rows =
-        |q: &Array1<f64>| Array2::from_shape_fn((atoms, 3), |(atom, axis)| q[3 * atom + axis]);
-    let (values, vectors) = jacobi4(kabsch_f(&rows(source), &rows(target)));
-    if !values.iter().all(|value| value.is_finite()) {
-        return Err(SaddleError::NonFinite("quaternion spectrum"));
-    }
-    let mut best = 0;
-    for k in 1..4 {
-        if values[k] > values[best] {
-            best = k;
-        }
-    }
-    let mut q = [
-        vectors[0][best],
-        vectors[1][best],
-        vectors[2][best],
-        vectors[3][best],
-    ];
-    if q[0] < 0.0 {
-        for component in &mut q {
-            *component = -*component;
-        }
-    }
-    let (q0, q1, q2, q3) = (q[0], q[1], q[2], q[3]);
-    Ok([
-        [
-            q0 * q0 + q1 * q1 - q2 * q2 - q3 * q3,
-            2.0 * (q1 * q2 - q0 * q3),
-            2.0 * (q1 * q3 + q0 * q2),
-        ],
-        [
-            2.0 * (q1 * q2 + q0 * q3),
-            q0 * q0 - q1 * q1 + q2 * q2 - q3 * q3,
-            2.0 * (q2 * q3 - q0 * q1),
-        ],
-        [
-            2.0 * (q1 * q3 - q0 * q2),
-            2.0 * (q2 * q3 + q0 * q1),
-            q0 * q0 - q1 * q1 - q2 * q2 + q3 * q3,
-        ],
-    ])
 }
 
 /// Orthonormal translations and rotations at one mass-weighted geometry.

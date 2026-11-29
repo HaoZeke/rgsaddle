@@ -1,0 +1,1 @@
+=BOLTZMANN_EV_PER_K= is 8.617333262145177e-5 eV/K, the nearest double to \(k/e\) from the exact SI values, where it was 8.617333262145e-5, cut after thirteen digits. The value moves by 2.1 parts in 10^{14}, and so does every thermal energy formed from it.
