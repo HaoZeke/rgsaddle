@@ -80,6 +80,7 @@ fn dynamic() -> SpringKind {
     SpringKind::EnergyWeighted {
         k_min: K_MIN,
         k_max: K_MAX,
+        reference: rgsaddle::spring::EnergyReference::HigherEndpoint,
     }
 }
 
@@ -164,7 +165,11 @@ fn energy_weighted_constants_must_be_ordered_and_positive() {
         (f64::NAN, 1.0),
         (1.0, f64::INFINITY),
     ] {
-        let spring = SpringKind::EnergyWeighted { k_min, k_max };
+        let spring = SpringKind::EnergyWeighted {
+            k_min,
+            k_max,
+            reference: rgsaddle::spring::EnergyReference::HigherEndpoint,
+        };
         assert!(matches!(
             BandSession::new(config(spring), linear_band(5)),
             Err(SaddleError::Invalid(_))
@@ -173,6 +178,7 @@ fn energy_weighted_constants_must_be_ordered_and_positive() {
     let equal = SpringKind::EnergyWeighted {
         k_min: 2.0,
         k_max: 2.0,
+        reference: rgsaddle::spring::EnergyReference::HigherEndpoint,
     };
     assert!(BandSession::new(config(equal), linear_band(5)).is_ok());
 }

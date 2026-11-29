@@ -643,6 +643,7 @@ fn run_band(pair_index: usize, springs: Springs) -> BandRow {
         SpringKind::EnergyWeighted {
             k_min: 0.97,
             k_max: 9.7,
+            reference: rgsaddle::spring::EnergyReference::HigherEndpoint,
         }
     } else {
         SpringKind::Uniform { k: 5.0 }

@@ -78,13 +78,31 @@ pub enum SpringKind {
     /// with [`SpringKind::at_energies`] or [`SpringKind::at_band`]
     /// first, so a peaked segment is not silently given `k_min`.
     EnergyWeighted {
-        /// Softest constant, eV/Angstrom^2. Segments at or below the higher
-        /// endpoint energy get this value.
+        /// Softest constant, eV/Angstrom^2. Segments at or below the
+        /// reference endpoint energy get this value.
         k_min: f64,
         /// Stiffest constant, eV/Angstrom^2. The segment at the highest
         /// interior image gets this value.
         k_max: f64,
+        /// Which endpoint energy is `E_ref`.
+        reference: EnergyReference,
     },
+}
+
+/// The endpoint energy that `E_ref` of the energy-weighted rule takes.
+///
+/// [`EnergyReference::HigherEndpoint`] leaves every segment at or below
+/// both endpoints soft. [`EnergyReference::LowerEndpoint`] measures the
+/// weighting from the lower endpoint, so a segment between the two
+/// endpoint energies is already stiffened; this is the rule gpridge uses.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[repr(C)]
+pub enum EnergyReference {
+    /// `E_ref = max(E_0, E_last)`.
+    #[default]
+    HigherEndpoint = 0,
+    /// `E_ref = min(E_0, E_last)`.
+    LowerEndpoint = 1,
 }
 
 /// Segment constants of the energy-weighted rule of Henkelman and Jónsson,
@@ -96,14 +114,26 @@ pub enum SpringKind {
 /// `ks[i]` couples images `i` and `i + 1`. `k_min` and `k_max` are in
 /// eV/Angstrom^2 and the result has `energies.len() - 1` constants in the
 /// same unit (empty for fewer than two images, all `k_min` for fewer than
-/// three). With `E_ref` the higher endpoint, `E_max` the highest
+/// three). With `E_ref` the higher endpoint ([`energy_weighted_constants_from`]
+/// takes the endpoint as an [`EnergyReference`]), `E_max` the highest
 /// interior image, and `E_i` the higher image of segment `i`, a segment
 /// above `E_ref` gets `k_max - (k_max - k_min) (E_max - E_i) /
 /// (E_max - E_ref)` and every other segment gets `k_min`. A band whose
 /// highest interior image is not above `E_ref` keeps `k_min` throughout.
 pub fn energy_weighted_constants(energies: ArrayView1<f64>, k_min: f64, k_max: f64) -> Vec<f64> {
+    energy_weighted_constants_from(energies, k_min, k_max, EnergyReference::HigherEndpoint)
+}
+
+/// [`energy_weighted_constants`] with `E_ref` taken from the endpoint that
+/// `reference` names.
+pub fn energy_weighted_constants_from(
+    energies: ArrayView1<f64>,
+    k_min: f64,
+    k_max: f64,
+    reference: EnergyReference,
+) -> Vec<f64> {
     let mut ks = Vec::new();
-    energy_weighted_constants_into(energies, k_min, k_max, &mut ks);
+    energy_weighted_constants_into(energies, k_min, k_max, reference, &mut ks);
     ks
 }
 
@@ -113,6 +143,7 @@ pub(crate) fn energy_weighted_constants_into(
     energies: ArrayView1<f64>,
     k_min: f64,
     k_max: f64,
+    reference: EnergyReference,
     ks: &mut Vec<f64>,
 ) {
     let n = energies.len();
@@ -121,7 +152,10 @@ pub(crate) fn energy_weighted_constants_into(
     if n < 3 {
         return;
     }
-    let reference = energies[0].max(energies[n - 1]);
+    let reference = match reference {
+        EnergyReference::HigherEndpoint => energies[0].max(energies[n - 1]),
+        EnergyReference::LowerEndpoint => energies[0].min(energies[n - 1]),
+    };
     let highest = energies
         .slice(ndarray::s![1..n - 1])
         .fold(f64::NEG_INFINITY, |m, &e| m.max(e));
@@ -200,8 +234,12 @@ impl SpringKind {
     /// and still needs [`SpringKind::at_band`].
     pub fn at_energies(&self, energies: ArrayView1<f64>) -> Cow<'_, SpringKind> {
         match self {
-            SpringKind::EnergyWeighted { k_min, k_max } => Cow::Owned(SpringKind::Weighted {
-                ks: energy_weighted_constants(energies, *k_min, *k_max),
+            SpringKind::EnergyWeighted {
+                k_min,
+                k_max,
+                reference,
+            } => Cow::Owned(SpringKind::Weighted {
+                ks: energy_weighted_constants_from(energies, *k_min, *k_max, *reference),
             }),
             _ => Cow::Borrowed(self),
         }
@@ -404,6 +442,34 @@ mod tests {
     }
 
     #[test]
+    fn the_lower_endpoint_reference_stiffens_segments_between_the_endpoints() {
+        // Energies 0, 1, 3, 2: E_max = 3. From the lower endpoint E_ref = 0,
+        // span 3, so segment 0 (top 1) has alpha = 2/3; from the higher
+        // endpoint E_ref = 2 and segment 0 is not above it.
+        let e = array![0.0, 1.0, 3.0, 2.0];
+        let lower =
+            energy_weighted_constants_from(e.view(), 1.0, 10.0, EnergyReference::LowerEndpoint);
+        assert_abs_diff_eq!(lower[0], 10.0 / 3.0 + 2.0 / 3.0, epsilon = 1e-12);
+        assert_abs_diff_eq!(lower[1], 10.0, epsilon = 1e-12);
+        assert_abs_diff_eq!(lower[2], 10.0, epsilon = 1e-12);
+        let higher =
+            energy_weighted_constants_from(e.view(), 1.0, 10.0, EnergyReference::HigherEndpoint);
+        assert_eq!(higher, energy_weighted_constants(e.view(), 1.0, 10.0));
+        assert_abs_diff_eq!(higher[0], 1.0, epsilon = 1e-12);
+        // Equal endpoints: the two references are the same energy.
+        let level = array![0.5, 2.0, 4.0, 1.0, 0.5];
+        assert_eq!(
+            energy_weighted_constants_from(level.view(), 1.0, 10.0, EnergyReference::LowerEndpoint),
+            energy_weighted_constants_from(
+                level.view(),
+                1.0,
+                10.0,
+                EnergyReference::HigherEndpoint
+            )
+        );
+    }
+
+    #[test]
     fn energy_weighted_constants_stay_soft_without_an_interior_peak() {
         let monotonic = energy_weighted_constants(array![0.0, 1.0, 2.0, 3.0].view(), 0.5, 5.0);
         assert_eq!(monotonic, vec![0.5; 3]);
@@ -418,6 +484,7 @@ mod tests {
         let s = SpringKind::EnergyWeighted {
             k_min: 1.0,
             k_max: 9.0,
+            reference: EnergyReference::HigherEndpoint,
         };
         let low = s.at_energies(array![0.0, 4.0, 2.0, 0.0].view());
         let high = s.at_energies(array![0.0, 2.0, 4.0, 0.0].view());
@@ -460,6 +527,7 @@ mod tests {
         let weighted = SpringKind::EnergyWeighted {
             k_min: 1.0,
             k_max: 9.0,
+            reference: EnergyReference::HigherEndpoint,
         };
         let err = weighted
             .compute(1, tangent.view(), 0.7, 0.3, next.view(), prev.view())

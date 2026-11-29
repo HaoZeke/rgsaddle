@@ -189,6 +189,51 @@ pub extern "C" fn rgsaddle_force_gate_name(gate: i32) -> *const c_char {
     }
 }
 
+/// Energy-weighted spring constants for a band with `n_images` images,
+/// endpoints included, written to `out_ks` (`n_images - 1` values) for
+/// `rgsaddle_band_config_t.spring_ks`. `reference` is 0 for the higher
+/// endpoint energy as `E_ref` and 1 for the lower one.
+///
+/// # Safety
+/// `energies` holds `n_images` doubles and `out_ks` has room for
+/// `n_images - 1`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn rgsaddle_energy_weighted_spring_ks(
+    energies: *const f64,
+    n_images: i64,
+    k_min: f64,
+    k_max: f64,
+    reference: i32,
+    out_ks: *mut f64,
+) -> i32 {
+    if energies.is_null() || out_ks.is_null() {
+        return RGSADDLE_NULL_REPORT;
+    }
+    let Ok(n) = usize::try_from(n_images) else {
+        return RGSADDLE_SHAPE;
+    };
+    if n < 2 {
+        return RGSADDLE_SHAPE;
+    }
+    if !(k_min.is_finite() && k_max.is_finite() && 0.0 < k_min && k_min <= k_max) {
+        return RGSADDLE_INVALID_PARAMETER;
+    }
+    let reference = match reference {
+        0 => crate::spring::EnergyReference::HigherEndpoint,
+        1 => crate::spring::EnergyReference::LowerEndpoint,
+        _ => return RGSADDLE_INVALID_PARAMETER,
+    };
+    let e = unsafe { std::slice::from_raw_parts(energies, n) };
+    let ks = crate::spring::energy_weighted_constants_from(
+        ndarray::ArrayView1::from(e),
+        k_min,
+        k_max,
+        reference,
+    );
+    unsafe { std::slice::from_raw_parts_mut(out_ks, n - 1) }.copy_from_slice(&ks);
+    RGSADDLE_OK
+}
+
 /// # Safety
 /// Session is live; a null configuration disables the basin constraint.
 #[unsafe(no_mangle)]

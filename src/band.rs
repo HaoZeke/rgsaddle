@@ -2283,8 +2283,14 @@ impl<'a> BandSpring<'a> {
                 k: *k,
                 alpha: crate::spring::onsager_machlup_scale(*k),
             },
-            SpringKind::EnergyWeighted { k_min, k_max } => {
-                crate::spring::energy_weighted_constants_into(energies, *k_min, *k_max, ks);
+            SpringKind::EnergyWeighted {
+                k_min,
+                k_max,
+                reference,
+            } => {
+                crate::spring::energy_weighted_constants_into(
+                    energies, *k_min, *k_max, *reference, ks,
+                );
                 BandSpring::Weighted(ks)
             }
             other => BandSpring::Kind(other),
@@ -3440,7 +3446,7 @@ impl BandSession {
                 "uniform spring constant must be finite".into(),
             ));
         }
-        if let SpringKind::EnergyWeighted { k_min, k_max } = config.spring
+        if let SpringKind::EnergyWeighted { k_min, k_max, .. } = config.spring
             && !(k_min.is_finite() && k_max.is_finite() && 0.0 < k_min && k_min <= k_max)
         {
             return Err(SaddleError::Invalid(format!(

@@ -28,7 +28,7 @@ extern "C" {
 #endif
 
 #define RGSADDLE_ABI_MAJOR 1u
-#define RGSADDLE_ABI_MINOR 72u
+#define RGSADDLE_ABI_MINOR 73u
 
 /**
  * Band config flags bit 0. When set, each evaluation calls the surface
@@ -1069,6 +1069,24 @@ typedef enum {
   RGSADDLE_FORCE_MAX_ATOM = 2
 } rgsaddle_force_gate_t;
 const char *rgsaddle_force_gate_name(rgsaddle_force_gate_t gate);
+
+/** Endpoint energy the energy-weighted spring rule measures from (minor 73). */
+typedef enum {
+  RGSADDLE_ENERGY_REFERENCE_HIGHER_ENDPOINT = 0,
+  RGSADDLE_ENERGY_REFERENCE_LOWER_ENDPOINT = 1
+} rgsaddle_energy_reference_t;
+/**
+ * Energy-weighted spring constants (Asgeirsson et al. 2021) for a band of
+ * n_images images, endpoints included: out_ks receives n_images - 1
+ * values for rgsaddle_band_config_t.spring_ks. NULL pointers are
+ * RGSADDLE_NULL_REPORT, n_images < 2 is RGSADDLE_SHAPE, and k_min, k_max
+ * outside 0 < k_min <= k_max or an unknown reference are
+ * RGSADDLE_INVALID_PARAMETER. Minor 73.
+ */
+rgsaddle_status_t rgsaddle_energy_weighted_spring_ks(const double *energies, int64_t n_images,
+                                                     double k_min, double k_max,
+                                                     rgsaddle_energy_reference_t reference,
+                                                     double *out_ks);
 /** Defaults remain LINF. These setters change the norm without changing config layouts. */
 rgsaddle_status_t rgsaddle_band_set_force_gate(RgsaddleBand *band,
                                                rgsaddle_force_gate_t gate);

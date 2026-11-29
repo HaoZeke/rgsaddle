@@ -1,0 +1,1 @@
+~SpringKind::EnergyWeighted~ takes a ~reference~ field, an ~EnergyReference~: ~HigherEndpoint~ (the rule so far) or ~LowerEndpoint~. Code that builds the variant with only ~k_min~ and ~k_max~ adds ~reference: EnergyReference::HigherEndpoint~ to keep its results.

@@ -105,6 +105,7 @@ fn configs() -> Vec<(&'static str, BandConfig)> {
                 .with_spring(SpringKind::EnergyWeighted {
                     k_min: 1.0,
                     k_max: 5.0,
+                    reference: rgsaddle::spring::EnergyReference::HigherEndpoint,
                 }),
         ),
         (
