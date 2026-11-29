@@ -1,1 +1,0 @@
-The =stats= and =spline= modules, =nichols::sym_eigh=, =projector::orthonormal_rows=, =HyperplaneEnsemble::new=, =EquilibrationReport::new=, =MassMetric::sqrt_at= and =MassMetric::sqrt_vector= are public, for the rate code that now lives in =rgflux=.

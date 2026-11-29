@@ -1,1 +1,0 @@
-The copper dumbbell search test checks that the default table path stays in the system temp directory.

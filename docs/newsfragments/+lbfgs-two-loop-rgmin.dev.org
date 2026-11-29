@@ -1,1 +1,0 @@
-The dimer rotation memory, the min-mode translation memory of the connection search, and the force-matching fit take their L-BFGS direction from =rgmin::LbfgsPairs= and no longer carry their own two-loop recursions. A curvature pair that rgmin declines (=s·y <= 1e-8 |s| |y|=) is not stored.

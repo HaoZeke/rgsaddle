@@ -36,7 +36,7 @@ A host builds a band, steps until the projected force is under `force_tol`, and 
 ## 1. Depend on the published crate
 ```toml
 [dependencies]
-rgsaddle = "0.6.0"
+rgsaddle = "0.7.0"
 ndarray = "0.17"
 ```
 
@@ -359,6 +359,7 @@ Every public module exported by `src/lib.rs`, with its public types, free functi
 | `internal` | Types: `CartAxis`, `Displacement`, `InternalSlot`, `Rotation`, `Translation`. Functions: `pack_cart`, `seam_nrm2` |
 | `io` | Types: `ConImage`, `ConSpecies`, `MolecularFrame`. Functions: `frame_from_con`, `frame_from_con_nth`, `frames_from_con`, `store_band`, `write_band`, `write_restart` |
 | `irc` | Types: `IrcConfig`, `IrcDirection`, `IrcKind`, `IrcReport`, `IrcSession` |
+| `json` | The JSON reader of the strain-response, LAMMPS thermostat and rgflux defect-pair records. Types: `Json`. Functions: `obj_get`, `parse_json`, `required_f64`, `required_matrix`, `required_str` |
 | `kappa` | Types: `KappaDimerConfig`, `KappaDimerForce`. Functions: `kappa_dimer_force` |
 | `lammps` | Types: `LammpsHyperplaneSampler`, `LammpsSamplerConfig`, `LammpsSystem`, `LammpsThermodynamicReference`, `LammpsThermostatKind`, `LammpsThermostatRecord` |
 | `landscape` | Types: `CriticalPoint`, `LandscapeBoundKind`, `LandscapeConfig`, `LandscapeEdge`, `LandscapeSession`, `PathwayMap`. Constants: `DEFAULT_DUPLICATE_DISTANCE`, `DEFAULT_LANDSCAPE_MAX_EVALUATIONS`, `DEFAULT_LANDSCAPE_MAX_NODES`, `DEFAULT_LANDSCAPE_MAX_STEPS`, `DEFAULT_LANDSCAPE_PUSH` |
@@ -401,7 +402,7 @@ Every public module exported by `src/lib.rs`, with its public types, free functi
 | `ssneb` | Types: `SolidImage`, `SolidNeb`. Functions: `joint_coordinate` |
 | `stats` | Types: `EquilibrationReport`, `Rng`. Functions: `autocorr_time`, `batch_blocks`, `block_mean`, `equilibrate` |
 | `stencil` | Types: `Action`, `ArtControl`, `BandBuilder`, `Chain`, `Climb`, `Controller`, `Coupling`, `CouplingForces`, `Delta`, `Euclidean`, `EvalPool`, `Fixed`, `FromBand`, `FromPoint`, `ImageId`, `Mesh`, `MeshEvent`, `Metric`, `Point`, `PointBuilder`, `Preset`, `Report`, `Role`, `Sides`, `Stencil`, `StencilReport`, `StencilStatus`, `StencilView`, `Surface`, `TangentRule`, `Triad`. Functions: `ascend`, `coupling_forces`, `coupling_forces_into`, `curvature_along`, `perp`, `perp_into`, `reflect`, `reflect_into`, `unit_tangent`, `unit_tangent_into`. Constants: `BAND_PRESET_SEAM`, `EVAL_BLOCK` |
-| `strain_rate` | Types: `CurvatureBound`, `ElasticDipole`, `Estimate`, `HopVariant`, `SaddleSeed`, `SearchReason`, `Strain`, `StrainResponse`, `TranslationalSplit`, `Trust`, `TrustPolicy`. Functions: `activation_volume`, `angular_scale_rad_s`, `arrhenius`, `compliance_from_stiffness`, `cubic_rotations`, `double_dot`, `elastic_dipole`, `from_voigt`, `rotation_x`, `split_translational_modes`, `symmetrize`, `transform_tensor`, `vineyard_prefactor`, `voigt`. The JSON reader of its records, also read by `lammps` and by rgflux: type `Json`, functions `obj_get`, `parse_json`, `required_f64`, `required_matrix`, `required_str`. Constants: `BOLTZMANN_EV_PER_K`, `LINEAR_FOLD_EV`, `NEGATIVE_CURVATURE`, `VOIGT` |
+| `strain_rate` | Types: `CurvatureBound`, `ElasticDipole`, `Estimate`, `HopVariant`, `SaddleSeed`, `SearchReason`, `Strain`, `StrainResponse`, `TranslationalSplit`, `Trust`, `TrustPolicy`. Functions: `activation_volume`, `angular_scale_rad_s`, `arrhenius`, `compliance_from_stiffness`, `cubic_rotations`, `double_dot`, `elastic_dipole`, `from_voigt`, `rotation_x`, `split_translational_modes`, `symmetrize`, `transform_tensor`, `vineyard_prefactor`, `voigt`. Constants: `BOLTZMANN_EV_PER_K`, `LINEAR_FOLD_EV`, `NEGATIVE_CURVATURE`, `VOIGT` |
 | `tangent` | Types: `TangentKind`, `SplineTangents`. Functions: `compute_tangent`, `spline_tangents`, `spline_resample` |
 | `topology` | Types: `AtomMap`, `DummyHost`, `InternalTopology`, `LinearBend`, `PlanarWatch`, `TopologyCheck`, `TopologyConfig`. Functions: `check_chart`. Constants: `PAPER_SV_TOL` |
 | `trics` | Types: `TricConfig`, `TricInversionConfig`, `TricPrimitive`, `TricSystem`, `TricsConfig`, `TricsReport`, `TricsSegment`. Functions: `diagnostic_matrix`, `interpolate_tric_segment`, `tric_segments`, `tric_systems`, `trics_path`. Constants: `TRICS_SPLICE_TOLERANCE_ANGSTROM` |
@@ -6493,12 +6494,10 @@ towncrier build --version <version>
 ## Release to crates.io
 A pushed `v*` tag starts `publish.yml` on the tagged commit.
 The workflow checks out the tag, obtains a crates.io token through `rust-lang/crates-io-auth-action`, and runs `cargo publish --locked --no-verify -p rgsaddle`.
-`--no-verify` stays on because `cargo package --locked` fails on the git dev-dependency `rgpot-pair` at rev `20c58fe5a2859cd0a79a3e06d64d567f96d0ccbe`: packaging reports that no matching package named `rgpot-pair` was found on the crates.io index.
-`rgmin` 0.8.0 on crates.io exports `LevelSetConstraint` and `Solver::set_level_set`, so `Cargo.toml` and `ci/consumer/Cargo.toml` pin `rgmin = "=0.8.0"` from crates.io.
-Do not drop `--no-verify` while a git pin remains.
+`rgmin`, `linkcell`, `minimage` and the `rgpot-pair` dev-dependency all come from crates.io, so every dependency of the published manifest resolves from the registry.
+`--no-verify` is kept in the workflow; run `cargo publish --dry-run --locked` on a checkout before tagging to verify the package.
 
 Before tagging, run the MSRV test line above, bump versions as below, and collect the changelog.
-On the maintainer machine, `cargo package --locked -p rgsaddle` still fails on that `rgpot-pair` git pin; rely on CI publish or build from the git checkout.
 
 ## Release to PyPI
 A `v*` tag publishes the Python package to PyPI through `pypi.yml`; the crate upload is the crates.io workflow above.

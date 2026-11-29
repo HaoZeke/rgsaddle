@@ -1,1 +1,0 @@
-=rgsaddle_hyperplane_thermodynamic_integration= decides compatibility on the ABI major alone, as the stack does: a =rgsaddle_hyperplane_ti_config_t= stamped with an older minor of the same major is now accepted instead of returning =RGSADDLE_ABI_MISMATCH=. Stamping with =rgsaddle_abi_stamp= still records the minor the caller was built against.
