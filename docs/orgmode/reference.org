@@ -111,6 +111,7 @@ Every public module exported by =src/lib.rs=, with its public types, free functi
 | =internal= | Types: =CartAxis=, =Displacement=, =InternalSlot=, =Rotation=, =Translation=. Functions: =pack_cart=, =seam_nrm2= |
 | =io= | Types: =ConImage=, =ConSpecies=, =MolecularFrame=. Functions: =frame_from_con=, =frame_from_con_nth=, =frames_from_con=, =store_band=, =write_band=, =write_restart= |
 | =irc= | Types: =IrcConfig=, =IrcDirection=, =IrcKind=, =IrcReport=, =IrcSession= |
+| =kabsch= | Functions: =kabsch_f=, =kabsch_rmsd=, =kabsch_rotation=. Constants: =QUATERNION_TIE= |
 | =kappa= | Types: =KappaDimerConfig=, =KappaDimerForce=. Functions: =kappa_dimer_force= |
 | =lammps= | Types: =LammpsHyperplaneSampler=, =LammpsSamplerConfig=, =LammpsSystem=, =LammpsThermodynamicReference=, =LammpsThermostatKind=, =LammpsThermostatRecord= |
 | =landscape= | Types: =CriticalPoint=, =LandscapeBoundKind=, =LandscapeConfig=, =LandscapeEdge=, =LandscapeSession=, =PathwayMap=. Constants: =DEFAULT_DUPLICATE_DISTANCE=, =DEFAULT_LANDSCAPE_MAX_EVALUATIONS=, =DEFAULT_LANDSCAPE_MAX_NODES=, =DEFAULT_LANDSCAPE_MAX_STEPS=, =DEFAULT_LANDSCAPE_PUSH= |

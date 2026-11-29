@@ -16,6 +16,8 @@ use ndarray::{Array1, Array2, ArrayView1};
 use rgmin::Manifold;
 use rgmin::vecops::{axpy, dot, nrm2, sum};
 
+use crate::kabsch::kabsch_f;
+
 const RESTORE_ITERS: usize = 12;
 const RESTORE_TOL: f64 = 1e-12;
 const RANK_TOL: f64 = 1e-10;
@@ -479,32 +481,6 @@ fn center_rows(pos: &mut Array2<f64>) {
             pos[(i, d)] -= c;
         }
     }
-}
-
-/// Sella `R = dx.T @ refpos`. The rightmost quaternion is the inverse
-/// Kabsch rotation: a +axis body rotation reads negative.
-pub(crate) fn kabsch_f(pos: &Array2<f64>, refpos: &Array2<f64>) -> [[f64; 4]; 4] {
-    let mut r = [[0.0; 3]; 3];
-    for i in 0..pos.nrows() {
-        for a in 0..3 {
-            for b in 0..3 {
-                r[a][b] += pos[(i, a)] * refpos[(i, b)];
-            }
-        }
-    }
-    let rtr = r[0][0] + r[1][1] + r[2][2];
-    let ftop = [r[1][2] - r[2][1], r[2][0] - r[0][2], r[0][1] - r[1][0]];
-    let mut f = [[0.0; 4]; 4];
-    f[0][0] = rtr;
-    for k in 0..3 {
-        f[0][k + 1] = ftop[k];
-        f[k + 1][0] = ftop[k];
-        f[k + 1][k + 1] = -rtr;
-        for j in 0..3 {
-            f[k + 1][j + 1] += r[k][j] + r[j][k];
-        }
-    }
-    f
 }
 
 /// Sella `asinc`: `arccos(x) / sqrt(1-x^2)`, Taylor near `x = 1`.

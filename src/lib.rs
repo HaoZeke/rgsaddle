@@ -280,6 +280,7 @@ pub mod force;
 pub mod force_match;
 pub mod geom;
 pub mod internal;
+pub mod kabsch;
 pub mod kappa;
 pub mod linalg;
 pub mod mass_weighted;
