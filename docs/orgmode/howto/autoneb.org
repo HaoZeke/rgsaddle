@@ -19,7 +19,7 @@ let mut search = AutoNeb::new(config, endpoints)?;
 let report = search.run(&surface)?;
 #+end_src
 
-~run~ is one shot. A second call is refused. The endpoints never move.
+~run~ is one shot. A second call is refused. The reactant stays where the host placed it. With ~BandConfig::remove_rotation_and_translation~ off, the product stays as well. With the fit on, the session places every later image of the window, including the right image, in the frame of the stored left image, and the search writes that fitted window back. The stored path is the path the session optimized. The energies are the energies of those fitted images, so the path, the energies and both endpoints are one band.
 
 * What the knobs do
 The knobs are the fields of =BandConfig::autoneb=.

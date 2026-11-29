@@ -9,8 +9,9 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use ndarray::{Array1, Array2, ArrayView1, ArrayView2};
 use rgsaddle::{
-    BandConfig, BandSession, BandStatus, BandSurface, Cell, CiConfig, DynamicNeb, FreeEndConfig,
-    SaddleError, SolidState, SpringKind, StringConfig, TangentKind, band_forces,
+    AutoNeb, AutoNebTuning, BandConfig, BandSession, BandStatus, BandSurface, Cell, CiConfig,
+    DynamicNeb, FreeEndConfig, SaddleError, SolidState, SpringKind, StringConfig, TangentKind,
+    band_forces,
 };
 
 const K_SIDE: f64 = 8.0;
@@ -231,6 +232,7 @@ fn the_pair_gradient_matches_a_central_difference() {
             "the fit must recover the reference bond"
         );
     }
+    assert_fitted_window_is_stored();
 }
 
 #[test]
@@ -481,6 +483,188 @@ fn string_spline_and_dynamic_still_construct_with_the_fit() {
             assert!((got - want).abs() < 1e-8, "the fit must keep the bonds");
         }
     }
+    assert_fitted_window_is_stored();
+}
+
+/// Gradient is zero. The energy is the first coordinate, which a rigid
+/// motion changes, so a fitted image and its unfitted input disagree.
+struct CoordinateSum;
+
+impl BandSurface for CoordinateSum {
+    fn eval(
+        &self,
+        positions: ArrayView2<f64>,
+        energies: &mut Array1<f64>,
+        gradients: &mut Array2<f64>,
+    ) -> Result<(), SaddleError> {
+        gradients.fill(0.0);
+        for (image, row) in positions.outer_iter().enumerate() {
+            energies[image] = row[0];
+        }
+        Ok(())
+    }
+}
+
+fn window_band(base: &BandConfig, n_images: usize, force_tol: f64) -> BandConfig {
+    let k = match &base.spring {
+        SpringKind::Uniform { k } => *k,
+        _ => panic!("the fixture uses a uniform spring"),
+    };
+    base.clone()
+        .with_force_tol(force_tol)
+        .with_climbing(None)
+        .with_autoneb(None)
+        .with_min_mode(None)
+        .with_zoom(None)
+        .with_saddle_check(None)
+        .with_spring(SpringKind::Weighted {
+            ks: vec![k; n_images - 1],
+        })
+}
+
+fn max_abs(left: ArrayView1<f64>, right: ArrayView1<f64>) -> f64 {
+    left.iter()
+        .zip(right.iter())
+        .map(|(a, b)| (a - b).abs())
+        .fold(0.0_f64, f64::max)
+}
+
+fn energies_match_the_stored_images(search: &AutoNeb, surface: &impl BandSurface) {
+    let positions = search.positions();
+    let mut energies = Array1::zeros(positions.nrows());
+    let mut gradients = Array2::zeros(positions.dim());
+    surface
+        .eval(positions, &mut energies, &mut gradients)
+        .unwrap();
+    for (index, (stored, fresh)) in search.energies().iter().zip(energies.iter()).enumerate() {
+        let stored = stored.expect("stored energy");
+        assert!(
+            (stored - fresh).abs() < 1e-9,
+            "image {index}: stored {stored} fresh {fresh}"
+        );
+    }
+}
+
+#[test]
+fn autoneb_stores_the_fitted_band_the_session_optimized() {
+    let input = twist(&interpolate(5));
+    let tuning = AutoNebTuning::default()
+        .with_n_simul(3)
+        .with_n_max(5)
+        .with_climb(false);
+    let config = aligned()
+        .with_spring(SpringKind::Uniform { k: 0.0 })
+        .with_autoneb(tuning);
+    let mut search = AutoNeb::new(config.clone(), input.clone()).unwrap();
+    let report = search.run(&CoordinateSum).unwrap();
+    assert_eq!(report.status, BandStatus::Converged);
+    assert_eq!(report.iteration, 1);
+    assert_eq!(report.surface_rows, 5);
+    assert_eq!(report.n_images, 5);
+
+    let mut session =
+        BandSession::new(window_band(&config, 5, tuning_force()), input.clone()).unwrap();
+    let step = session.step(&CoordinateSum).unwrap();
+    assert_eq!(step.status, BandStatus::Converged);
+
+    let stored = search.positions();
+    let optimized = session.positions();
+    let mut session_gap = 0.0_f64;
+    for image in 0..stored.nrows() {
+        let gap = max_abs(stored.row(image), optimized.row(image));
+        session_gap = session_gap.max(gap);
+        assert!(
+            gap < 1e-12,
+            "image {image} differs from the session by {gap}"
+        );
+    }
+    let product_gap = max_abs(stored.row(4), input.row(4));
+    println!(
+        "flat_rows={} flat_steps={} product_gap_vs_input={:.6} session_gap={:.3e}",
+        report.surface_rows, report.iteration, product_gap, session_gap
+    );
+    assert!(product_gap > 1.0, "product gap {product_gap}");
+    assert_eq!(max_abs(stored.row(0), input.row(0)), 0.0);
+    energies_match_the_stored_images(&search, &CoordinateSum);
+}
+
+fn tuning_force() -> f64 {
+    AutoNebTuning::default().local_force_tol
+}
+
+#[test]
+fn autoneb_without_the_fit_keeps_both_endpoints() {
+    let input = twist(&interpolate(5));
+    let tuning = AutoNebTuning::default()
+        .with_n_simul(3)
+        .with_n_max(5)
+        .with_climb(false);
+    let config = plain()
+        .with_spring(SpringKind::Uniform { k: 0.0 })
+        .with_autoneb(tuning);
+    let mut search = AutoNeb::new(config, input.clone()).unwrap();
+    let report = search.run(&CoordinateSum).unwrap();
+    assert_eq!(report.status, BandStatus::Converged);
+    assert_eq!(max_abs(search.positions().row(0), input.row(0)), 0.0);
+    assert_eq!(max_abs(search.positions().row(4), input.row(4)), 0.0);
+    energies_match_the_stored_images(&search, &CoordinateSum);
+}
+
+#[test]
+fn autoneb_cluster_path_matches_the_fitted_session() {
+    let input = twist(&interpolate(5));
+    let force_tol = tuning_force();
+    let max_steps = AutoNebTuning::default().local_max_steps;
+    let tuning = AutoNebTuning::default()
+        .with_n_simul(3)
+        .with_n_max(5)
+        .with_climb(false)
+        .with_local_force_tol(force_tol)
+        .with_local_max_steps(max_steps);
+    let config = aligned().with_autoneb(tuning);
+    let surface = Cluster {
+        rows: AtomicUsize::new(0),
+    };
+    let mut search = AutoNeb::new(config.clone(), input.clone()).unwrap();
+    let report = search.run(&surface).unwrap();
+    assert_eq!(report.status, BandStatus::Converged);
+
+    let session_surface = Cluster {
+        rows: AtomicUsize::new(0),
+    };
+    let mut session = BandSession::new(window_band(&config, 5, force_tol), input.clone()).unwrap();
+    let mut steps = 0usize;
+    let mut step = session.step(&session_surface).unwrap();
+    steps += 1;
+    while step.status == BandStatus::Running && steps < max_steps {
+        step = session.step(&session_surface).unwrap();
+        steps += 1;
+    }
+    assert_eq!(step.status, BandStatus::Converged);
+    let mut session_gap = 0.0_f64;
+    let mut worst_image = 0usize;
+    for image in 0..search.positions().nrows() {
+        let gap = max_abs(
+            search.positions().row(image),
+            session.positions().row(image),
+        );
+        if gap > session_gap {
+            session_gap = gap;
+            worst_image = image;
+        }
+    }
+    let product_gap = max_abs(search.positions().row(4), input.row(4));
+    println!(
+        "cluster_rows={} cluster_steps={} session_steps={} session_gap={:.6e} worst_image={} product_gap={:.6e}",
+        report.surface_rows, report.iteration, steps, session_gap, worst_image, product_gap
+    );
+    assert!(
+        session_gap < 1e-8,
+        "image {worst_image} differs from the session by {session_gap}"
+    );
+    assert!(product_gap > 1.0, "product gap {product_gap}");
+    energies_match_the_stored_images(&search, &surface);
+    assert_fitted_window_is_stored();
 }
 
 #[test]
@@ -595,6 +779,31 @@ fn a_short_band_still_refuses_a_cell_a_solid_and_a_fixed_atom() {
         let text = err.to_string();
         assert!(text.contains(needle), "{text}");
     }
+}
+
+fn assert_fitted_window_is_stored() {
+    let input = twist(&interpolate(5));
+    let tuning = AutoNebTuning::default()
+        .with_n_simul(3)
+        .with_n_max(5)
+        .with_climb(false);
+    let config = aligned()
+        .with_spring(SpringKind::Uniform { k: 0.0 })
+        .with_autoneb(tuning);
+    let mut search = AutoNeb::new(config.clone(), input.clone()).unwrap();
+    let report = search.run(&CoordinateSum).unwrap();
+    assert_eq!(report.status, BandStatus::Converged);
+    let mut session =
+        BandSession::new(window_band(&config, 5, tuning_force()), input.clone()).unwrap();
+    let step = session.step(&CoordinateSum).unwrap();
+    assert_eq!(step.status, BandStatus::Converged);
+    let product_gap = max_abs(search.positions().row(4), input.row(4));
+    assert!(product_gap > 1.0, "product gap {product_gap}");
+    let session_gap = max_abs(search.positions().row(4), session.positions().row(4));
+    assert!(
+        session_gap < 1e-12,
+        "stored product differs from the session by {session_gap}"
+    );
 }
 
 /// Proper rotation taking centered `moving` onto centered `reference`.

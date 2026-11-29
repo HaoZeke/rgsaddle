@@ -1111,6 +1111,14 @@ impl AutoNeb {
     /// [`BandConfig::force_tol`] and the band's climbing settings.
     /// An unchanged window keeps its [`BandSession`]. A different
     /// index set starts a new one, with empty L-BFGS memory.
+    ///
+    /// With [`BandConfig::remove_rotation_and_translation`] each window
+    /// is fitted into the frame of its stored left image, the right
+    /// image included, and that fitted window is what the search stores.
+    /// The reactant stays. The product is the fitted image. The energies
+    /// are the energies of those fitted images, so the returned path,
+    /// its energies and both endpoints are the band the session
+    /// optimized.
     pub fn run<S: BandSurface>(&mut self, surface: &S) -> Result<AutoNebReport, SaddleError> {
         if self.started {
             return Err(SaddleError::Invalid(
@@ -1423,7 +1431,23 @@ impl AutoNeb {
                 .with_spring(SpringKind::Weighted { ks });
             let mut session = BandSession::new(band, sub)?;
             let last = *window.last().expect("window");
-            if let (Some(left), Some(right)) = (self.energies[window[0]], self.energies[last]) {
+            // The fit runs inside `BandSession::new` and can move the
+            // right endpoint. An energy stored for the unfitted image
+            // does not belong to that fitted geometry, so it is not
+            // seeded: the first evaluation then covers the whole window.
+            let endpoint_energy_still_applies = !self.band.remove_rotation_and_translation || {
+                let fitted = session.positions();
+                let row = fitted.nrows() - 1;
+                let tol = crate::band::rigid::fit_abs_tol(fitted);
+                fitted
+                    .row(row)
+                    .iter()
+                    .zip(self.positions.row(last).iter())
+                    .all(|(fitted, stored)| (*fitted - *stored).abs() <= tol)
+            };
+            if endpoint_energy_still_applies
+                && let (Some(left), Some(right)) = (self.energies[window[0]], self.energies[last])
+            {
                 session.seed_endpoint_energies([left, right])?;
             }
             self.sessions_opened += 1;
@@ -1476,8 +1500,14 @@ impl AutoNeb {
         if !relaxed.iter().all(|value| value.is_finite()) {
             return Err(SaddleError::NonFinite("AutoNEB positions"));
         }
+        // Image 0 is the frame anchor: the fit does not move it. Without
+        // the rigid fit the right endpoint stays pinned. With the fit,
+        // the session has placed that endpoint on its neighbour, and the
+        // fitted window is the path that was optimized, so the right
+        // endpoint is stored with the interiors.
+        let store_fitted_end = self.band.remove_rotation_and_translation;
         for (row, &index) in window.iter().enumerate() {
-            if row == 0 || row + 1 == window.len() {
+            if row == 0 || (row + 1 == window.len() && !store_fitted_end) {
                 continue;
             }
             self.positions.row_mut(index).assign(&relaxed.row(row));
@@ -1491,10 +1521,16 @@ impl AutoNeb {
                 self.energies[index] = Some(energy);
             }
         } else {
-            // Pins did not move. Drop only the free images so the next
-            // evaluation does not repeat a known energy.
+            // No evaluation of this window. Drop the free images so the
+            // next pass does not repeat a known energy. A fitted right
+            // endpoint may have moved, so its stored energy is dropped
+            // as well and filled from the geometry that was written.
             for &index in window.iter().skip(1).take(window.len().saturating_sub(2)) {
                 self.energies[index] = None;
+            }
+            if store_fitted_end {
+                let last = *window.last().expect("window");
+                self.energies[last] = None;
             }
         }
         self.ci_index = climb

@@ -1,0 +1,1 @@
+~AutoNeb~ with ~BandConfig::remove_rotation_and_translation~ stores the fitted window, including the right endpoint, so the returned path and its energies are the band the session optimized.

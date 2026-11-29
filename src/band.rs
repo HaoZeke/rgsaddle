@@ -456,6 +456,13 @@ pub struct BandConfig {
     /// not the derivative of any energy. The energies are those of the
     /// fitted images.
     ///
+    /// [`crate::autoneb::AutoNeb`] keeps that fitted window. The search
+    /// writes every fitted image, including the window's right endpoint,
+    /// back into the stored path, in the frame of the stored left
+    /// endpoint. The energies are the energies of those fitted images.
+    /// An endpoint energy from before the fit is not reused once the fit
+    /// has moved that image.
+    ///
     /// A cell, a solid-state block, a fixed atom, a free end, or fewer
     /// than three atoms is [`crate::SaddleError::Invalid`].
     pub remove_rotation_and_translation: bool,
