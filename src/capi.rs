@@ -36,11 +36,17 @@ use crate::tangent::TangentKind;
 /// The RGSADDLE ABI MAJOR.
 pub const RGSADDLE_ABI_MAJOR: u32 = 1;
 /// The RGSADDLE ABI MINOR.
-pub const RGSADDLE_ABI_MINOR: u32 = 73;
+pub const RGSADDLE_ABI_MINOR: u32 = 74;
 
 /// A band, min-mode or OCI-NEB config of this minor or newer certifies
 /// the saddle index at convergence by default.
 pub(crate) const SADDLE_INDEX_MINOR: u32 = 40;
+
+/// IRC config bit 0, ABI minor 74. After a Morokuma corrector the next
+/// length grows by 1.2 only when the model ratio is above 0.75 and halves
+/// only when the ratio is below 0.25. A ratio in between leaves the length
+/// unchanged. The kick length is a separate field.
+pub const RGSADDLE_IRC_ADAPTIVE: u64 = 1;
 
 /// Band config bit 0. The C step calls the surface once per image
 /// carried by the evaluation: every image on the first evaluation

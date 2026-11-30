@@ -49,6 +49,7 @@ class ForceGate(IntEnum):
     L2_NORM = 0
     LINF_NORM = 1
     MAX_FORCE_ON_ATOM = 2
+    MASS_WEIGHTED_L2 = 3
 
 
 class HessUpdate(IntEnum):

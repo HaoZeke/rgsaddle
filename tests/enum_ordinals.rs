@@ -12,6 +12,7 @@ fn to_abi_matches_the_python_and_c_table() {
     assert_eq!(ForceGate::L2Norm.to_abi(), 0);
     assert_eq!(ForceGate::LinfNorm.to_abi(), 1);
     assert_eq!(ForceGate::MaxForceOnAtom.to_abi(), 2);
+    assert_eq!(ForceGate::MassWeightedL2.to_abi(), 3);
 
     assert_eq!(HessUpdate::Bfgs.to_abi(), 0);
     assert_eq!(HessUpdate::TsBfgs.to_abi(), 1);
