@@ -15,7 +15,7 @@ use crate::vec3::{cross3, dot3, norm3};
 
 /// True when `value` is not strictly above `floor`; NaN is not above
 /// anything, so it fails every bound written with this test.
-fn not_above(value: f64, floor: f64) -> bool {
+pub(crate) fn not_above(value: f64, floor: f64) -> bool {
     value.partial_cmp(&floor) != Some(std::cmp::Ordering::Greater)
 }
 

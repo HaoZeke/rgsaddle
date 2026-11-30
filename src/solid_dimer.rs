@@ -53,12 +53,8 @@ use crate::cell_log::{
 };
 use crate::error::SaddleError;
 use crate::minmode::{MinModeConfig, MinModeReport, MinModeSession, MinModeStatus, PointSurface};
-use crate::solid_state::{orient_lower_triangular, solid_state_jacobian, zero_upper};
+use crate::solid_state::{not_above, orient_lower_triangular, solid_state_jacobian, zero_upper};
 use crate::vec3::{cross3, dot3, norm3};
-
-fn not_above(value: f64, floor: f64) -> bool {
-    value.partial_cmp(&floor) != Some(std::cmp::Ordering::Greater)
-}
 
 /// Voigt order of the lower triangle: xx, yy, zz, yz, xz, xy.
 pub const STRAIN_VOIGT: [(usize, usize); 6] = [(0, 0), (1, 1), (2, 2), (2, 1), (2, 0), (1, 0)];
