@@ -13,6 +13,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use ndarray::{Array1, Array2, ArrayView2};
 
+use crate::band::lock_guard;
 use crate::error::SaddleError;
 use crate::stencil::{ImageId, Surface};
 
@@ -315,7 +316,7 @@ fn evaluate_blocks<S: Surface + ?Sized>(
                         break;
                     }
                     let (start, mut energy, mut gradient) = {
-                        let mut guard = lock_block(&slots[b]);
+                        let mut guard = lock_guard(&slots[b]);
                         (
                             guard.start,
                             std::mem::take(&mut guard.energy),
@@ -324,7 +325,7 @@ fn evaluate_blocks<S: Surface + ?Sized>(
                     };
                     let result =
                         eval_block(surface, positions, ids, start, &mut energy, &mut gradient);
-                    let mut guard = lock_block(&slots[b]);
+                    let mut guard = lock_guard(&slots[b]);
                     guard.energy = energy;
                     guard.gradient = gradient;
                     if let Err(err) = result {
@@ -348,13 +349,6 @@ fn take_block(block: &mut BlockOut, dof: usize) -> BlockOut {
         energy: std::mem::take(&mut block.energy),
         gradient: std::mem::replace(&mut block.gradient, Array2::zeros((0, dof))),
         error: None,
-    }
-}
-
-fn lock_block(slot: &Mutex<BlockOut>) -> std::sync::MutexGuard<'_, BlockOut> {
-    match slot.lock() {
-        Ok(guard) => guard,
-        Err(poison) => poison.into_inner(),
     }
 }
 
