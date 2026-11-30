@@ -641,10 +641,7 @@ fn converged(max_force: f64, curvature: f64, force_tol: f64) -> bool {
 }
 
 fn normalize(mut v: Array1<f64>) -> Array1<f64> {
-    let n = v.dot(&v).sqrt();
-    if n > 1e-14 {
-        v /= n;
-    }
+    normalize_in_place(&mut v);
     v
 }
 

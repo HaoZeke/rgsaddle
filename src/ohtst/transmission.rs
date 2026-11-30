@@ -57,6 +57,7 @@ use crate::mass_metric::MassMetric;
 use crate::mic::Cell;
 use crate::minmode::PointSurface;
 use crate::ohtst::plane::{Hyperplane, orthonormal_rows};
+use crate::projector::remove_directions as project;
 use crate::region::{BoundaryViolation, Region};
 use crate::stats::{Rng, block_mean};
 
@@ -1241,13 +1242,6 @@ impl<S: PointSurface> Shooter<'_, S> {
             recrossed,
             evaluations,
         })
-    }
-}
-
-fn project(v: &mut Array1<f64>, held: &[Array1<f64>]) {
-    for direction in held {
-        let c = direction.dot(v);
-        v.scaled_add(-c, direction);
     }
 }
 

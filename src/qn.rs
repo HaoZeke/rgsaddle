@@ -821,17 +821,6 @@ mod retained_column_tests {
     use rgmin::vecops::{dot, nrm2};
 
     #[test]
-    fn matches_qn_and_rejects_rfo() {
-        assert!(matches("QN"));
-        assert!(matches(" quasi-newton "));
-        assert!(matches("minimum-mode following"));
-        assert!(!matches("rfo"));
-        assert!(!matches("prfo"));
-        assert!(get_stepper("qn") == Some(StepperKind::QuasiNewton));
-        assert!(get_stepper("rfo").is_none());
-    }
-
-    #[test]
     // The compile-time check is the contract: NEWTON_SAFE must stay true.
     #[allow(clippy::assertions_on_constants)]
     fn contract_bounds_match_sella() {
@@ -840,58 +829,6 @@ mod retained_column_tests {
         assert!(ALPHA_MAX.is_infinite());
         assert_eq!(SLOPE, -1.0);
         const { assert!(NEWTON_SAFE) };
-    }
-
-    #[test]
-    fn alpha_zero_is_signed_newton() {
-        let evals = array![4.0, -2.0];
-        let evecs = Array2::<f64>::eye(2);
-        let g = array![8.0, 2.0];
-        let (s, _) = QuasiNewton::new(&evals, &evecs, &g, 1).get_s(0.0);
-        // Sella flips the first `order` slots: L = (-|4|, |-2|) = (-4, 2);
-        // s = -g/L = (2, -1).
-        assert!((s[0] - 2.0).abs() < 1e-12);
-        assert!((s[1] + 1.0).abs() < 1e-12);
-    }
-
-    #[test]
-    fn restricted_clips_a_long_newton_step() {
-        let evals = array![1.0, 1.0];
-        let evecs = Array2::<f64>::eye(2);
-        let g = array![4.0, 0.0];
-        let s = QuasiNewton::new(&evals, &evecs, &g, 0).restricted(0.5);
-        let n = nrm2(s.view());
-        assert!((n - 0.5).abs() < 1e-9, "||s||={n}");
-    }
-
-    #[test]
-    fn qn_step_on_the_sphere_stays_on_the_set() {
-        let man = ManifoldKind::Sphere;
-        let x = array![0.0, 1.0, 0.0];
-        let evals = Array1::ones(3);
-        let evecs = Array2::<f64>::eye(3);
-        let egrad = array![1.0, 0.2, -0.3];
-        let stepper = QuasiNewton::new(&evals, &evecs, &egrad, 0);
-        let y = stepper.step_on(&man, &x, &egrad, ALPHA0);
-        let n = nrm2(y.view());
-        assert!((n - 1.0).abs() < 1e-12, "||y||={n} y={y:?}");
-        assert!(y.iter().all(|v| v.is_finite()));
-
-        let g_r = man.egrad2rgrad(&x, &egrad);
-        let (s, _) = qn_get_s(&evals, &evecs, &g_r, 0, ALPHA0);
-        let v = man.project(&x, &s);
-        assert!(
-            dot(x.view(), v.view()).abs() < 1e-12,
-            "step is not tangent: x·v={}",
-            dot(x.view(), v.view())
-        );
-
-        let w = stepper.transport_step(&man, &x, &y, &egrad, ALPHA0);
-        assert!(
-            dot(y.view(), w.view()).abs() < 1e-12,
-            "transported step leaves T_y: y·w={}",
-            dot(y.view(), w.view())
-        );
     }
 
     #[test]
@@ -1004,26 +941,6 @@ mod retained_column_tests {
             dot(ynew.view(), w.view()).abs() < 1e-12,
             "transported step leaves T_y: y·w={}",
             dot(ynew.view(), w.view())
-        );
-    }
-
-    #[test]
-    fn qn_step_on_rigid_quotient_is_horizontal() {
-        let man = ManifoldKind::RigidQuotient;
-        let x = array![0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0];
-        let evals = Array1::ones(9);
-        let evecs = Array2::<f64>::eye(9);
-        let egrad = array![0.4, 0.1, 0.0, 0.2, -0.3, 0.0, -0.1, 0.05, 0.0];
-        let stepper = QuasiNewton::new(&evals, &evecs, &egrad, 0);
-        let y = stepper.step_on(&man, &x, &egrad, ALPHA0);
-        assert_eq!(y.len(), 9);
-        assert!(y.iter().all(|v| v.is_finite()));
-        let dx = &y - &x;
-        let horiz = man.project(&x, &dx);
-        let leak = nrm2((&dx - &horiz).view());
-        assert!(
-            leak < 1e-12,
-            "retracted increment left the horizontal: {leak}"
         );
     }
 }

@@ -33,6 +33,8 @@ use ndarray::{Array1, Array2, ArrayView1};
 
 use crate::error::SaddleError;
 use crate::internal::{CartAxis, Rotation, Translation};
+use crate::kabsch::kabsch_rotation;
+use crate::vec3::{cross3 as cross, dot3 as dot, norm3 as norm, scale3 as scale, sub3 as sub};
 
 const DEFAULT_BOND_FACTOR: f64 = 1.35;
 const DEFAULT_RANK_TOLERANCE: f64 = 0.000_001;
@@ -1327,26 +1329,7 @@ fn aligned_max_atom_difference(
     }
     let indices: Vec<_> = (0..n_atoms).collect();
     let reference = fragment_positions(target, &indices);
-    let quaternion = Rotation::new(indices, CartAxis::X, reference.clone())?.quaternion(moving)?;
-    let [w, x, y, z] = quaternion;
-    let rotation = [
-        [
-            1.0 - 2.0 * (y * y + z * z),
-            2.0 * (x * y - z * w),
-            2.0 * (x * z + y * w),
-        ],
-        [
-            2.0 * (x * y + z * w),
-            1.0 - 2.0 * (x * x + z * z),
-            2.0 * (y * z - x * w),
-        ],
-        [
-            2.0 * (x * z - y * w),
-            2.0 * (y * z + x * w),
-            1.0 - 2.0 * (x * x + y * y),
-        ],
-    ];
-    let moving_positions = fragment_positions(moving, &(0..n_atoms).collect::<Vec<_>>());
+    let moving_positions = fragment_positions(moving, &indices);
     let moving_center = [
         moving_positions.column(0).sum() / n_atoms as f64,
         moving_positions.column(1).sum() / n_atoms as f64,
@@ -1357,6 +1340,13 @@ fn aligned_max_atom_difference(
         reference.column(1).sum() / n_atoms as f64,
         reference.column(2).sum() / n_atoms as f64,
     ];
+    let source: Vec<f64> = (0..3 * n_atoms)
+        .map(|slot| moving_positions[(slot / 3, slot % 3)] - moving_center[slot % 3])
+        .collect();
+    let destination: Vec<f64> = (0..3 * n_atoms)
+        .map(|slot| reference[(slot / 3, slot % 3)] - target_center[slot % 3])
+        .collect();
+    let rotation = kabsch_rotation(&source, &destination, n_atoms)?;
     let mut maximum = 0.0_f64;
     for atom_index in 0..n_atoms {
         let centered = [
@@ -1504,30 +1494,6 @@ fn atom(positions: ArrayView1<'_, f64>, index: usize) -> Result<[f64; 3], Saddle
         ));
     };
     Ok([x, y, z])
-}
-
-fn sub(left: [f64; 3], right: [f64; 3]) -> [f64; 3] {
-    [left[0] - right[0], left[1] - right[1], left[2] - right[2]]
-}
-
-fn dot(left: [f64; 3], right: [f64; 3]) -> f64 {
-    left[0] * right[0] + left[1] * right[1] + left[2] * right[2]
-}
-
-fn cross(left: [f64; 3], right: [f64; 3]) -> [f64; 3] {
-    [
-        left[1] * right[2] - left[2] * right[1],
-        left[2] * right[0] - left[0] * right[2],
-        left[0] * right[1] - left[1] * right[0],
-    ]
-}
-
-fn norm(vector: [f64; 3]) -> f64 {
-    dot(vector, vector).sqrt()
-}
-
-fn scale(vector: [f64; 3], factor: f64) -> [f64; 3] {
-    [vector[0] * factor, vector[1] * factor, vector[2] * factor]
 }
 
 fn distance(positions: ArrayView1<'_, f64>, left: usize, right: usize) -> Result<f64, SaddleError> {

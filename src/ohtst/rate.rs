@@ -47,6 +47,7 @@ use crate::ohtst::reactant::ReactantDensity;
 use crate::ohtst::sample::PlaneSample;
 use crate::ohtst::transmission::TransmissionEstimate;
 use crate::ohtst::work::ReversibleWork;
+pub use crate::projector::flux_mass;
 
 /// The OH-TST rate and its parts, each with its standard error.
 #[non_exhaustive]
@@ -267,32 +268,6 @@ pub fn plane_transmission<S: PointSurface>(
     )
 }
 
-/// The mass for flux along the Cartesian direction `normal`, normalized
-/// here: `1 / Σ nᵢ²/mᵢ` with one mass per coordinate.
-pub fn flux_mass(normal: ArrayView1<f64>, masses: ArrayView1<f64>) -> Result<f64, SaddleError> {
-    if normal.len() != masses.len() || normal.is_empty() {
-        return Err(SaddleError::Shape(
-            "a normal and its masses differ in length".into(),
-        ));
-    }
-    if !masses.iter().all(|m| m.is_finite() && *m > 0.0) {
-        return Err(SaddleError::Invalid(
-            "masses must be finite and positive".into(),
-        ));
-    }
-    let norm2 = normal.dot(&normal);
-    if !(norm2.is_finite() && norm2 > 0.0) {
-        return Err(SaddleError::Invalid("the normal vanishes".into()));
-    }
-    let inverse: f64 = normal
-        .iter()
-        .zip(masses.iter())
-        .map(|(n, m)| n * n / m)
-        .sum::<f64>()
-        / norm2;
-    Ok(1.0 / inverse)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -328,15 +303,11 @@ mod tests {
     }
     use crate::ohtst::sample::{LangevinConfig, sample_plane};
     use crate::ohtst::work::{WorkEstimate, WorkNode};
+    use crate::spline::simpson_rule;
     use ndarray::{Array1, array};
 
     fn simpson(f: impl Fn(f64) -> f64, a: f64, b: f64, steps: usize) -> f64 {
-        let h = (b - a) / steps as f64;
-        let mut sum = f(a) + f(b);
-        for i in 1..steps {
-            sum += f(a + i as f64 * h) * if i % 2 == 1 { 4.0 } else { 2.0 };
-        }
-        sum * h / 3.0
+        simpson_rule(a, b, steps / 2).map(|(x, w)| w * f(x)).sum()
     }
 
     /// `⟨(n̂ · v)₊⟩` for `vᵢ ~ N(0, kT/mᵢ)` in two dimensions, with

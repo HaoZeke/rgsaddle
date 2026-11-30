@@ -43,7 +43,8 @@ pub(crate) use min_mode::RefinePhase;
 pub use string::{StringConfig, StringSession};
 pub use zoom::ZoomConfig;
 
-fn lock_guard<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+/// Lock `mutex`, taking the data of a poisoned lock as it stands.
+pub(crate) fn lock_guard<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     match mutex.lock() {
         Ok(guard) => guard,
         Err(poisoned) => poisoned.into_inner(),

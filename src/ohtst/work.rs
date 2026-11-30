@@ -49,6 +49,7 @@ use crate::ohtst::sample::{
 };
 use crate::ohtst::transport::{PlaneMap, Transport};
 use crate::projector::HyperplaneSampler;
+use crate::spline::simpson_rule;
 
 /// Which estimate [`ReversibleWork::work`] holds.
 #[non_exhaustive]
@@ -273,25 +274,14 @@ pub struct ReversibleWork {
 }
 
 fn weights(nodes: usize, simpson: bool) -> Vec<f64> {
+    if simpson {
+        return simpson_rule(0.0, 1.0, (nodes - 1) / 2)
+            .map(|(_, weight)| weight)
+            .collect();
+    }
     let h = 1.0 / (nodes - 1) as f64;
     (0..nodes)
-        .map(|i| {
-            let ends = i == 0 || i == nodes - 1;
-            if simpson {
-                h / 3.0
-                    * if ends {
-                        1.0
-                    } else if i % 2 == 1 {
-                        4.0
-                    } else {
-                        2.0
-                    }
-            } else if ends {
-                h / 2.0
-            } else {
-                h
-            }
-        })
+        .map(|i| if i == 0 || i == nodes - 1 { h / 2.0 } else { h })
         .collect()
 }
 
@@ -712,6 +702,23 @@ mod tests {
     use super::*;
     use crate::ohtst::transport::GaussianTransport;
     use ndarray::array;
+
+    #[test]
+    fn simpson_weights_keep_the_bits_of_the_composite_rule() {
+        for nodes in [3, 5, 9, 21] {
+            let h = 1.0 / (nodes - 1) as f64;
+            for (i, weight) in weights(nodes, true).into_iter().enumerate() {
+                let factor = if i == 0 || i == nodes - 1 {
+                    1.0
+                } else if i % 2 == 1 {
+                    4.0
+                } else {
+                    2.0
+                };
+                assert_eq!(weight.to_bits(), (h / 3.0 * factor).to_bits());
+            }
+        }
+    }
 
     /// `V = ½ qᵀ K q`, where `A(p, ν) = (kT/2) ln(νᵀK⁻¹ν) + (ν·p)²/(2 νᵀK⁻¹ν)`.
     struct Bowl;

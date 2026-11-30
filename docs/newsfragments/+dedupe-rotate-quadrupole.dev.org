@@ -1,0 +1,1 @@
+The strain-rate variants rotate their elastic quadrupoles with the function the elastic multipoles use.

@@ -1,10 +1,18 @@
-//! Three-component arithmetic shared by the solid-state and constraint code.
+//! Three-component and slice arithmetic shared across the crate.
 //!
 //! Each product is written out in index order, the same expression the
 //! copies used, so a sum of three terms keeps its bits.
 
 pub(crate) fn sub3(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
     [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+}
+
+pub(crate) fn add3(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
+    [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
+}
+
+pub(crate) fn scale3(a: [f64; 3], s: f64) -> [f64; 3] {
+    [a[0] * s, a[1] * s, a[2] * s]
 }
 
 pub(crate) fn dot3(a: [f64; 3], b: [f64; 3]) -> f64 {
@@ -21,6 +29,18 @@ pub(crate) fn cross3(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
 
 pub(crate) fn norm3(a: [f64; 3]) -> f64 {
     dot3(a, a).sqrt()
+}
+
+/// Angle between `u` and `v` in degrees; zero when either is shorter than
+/// `1e-18`.
+pub(crate) fn angle_deg(u: [f64; 3], v: [f64; 3]) -> f64 {
+    let nu = norm3(u);
+    let nv = norm3(v);
+    if nu < 1e-18 || nv < 1e-18 {
+        return 0.0;
+    }
+    let c = (dot3(u, v) / (nu * nv)).clamp(-1.0, 1.0);
+    c.acos() * 180.0 / std::f64::consts::PI
 }
 
 /// Left-to-right product sum. Not [`rgmin::vecops::dot`]: that fold is an

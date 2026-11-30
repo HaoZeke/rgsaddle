@@ -21,7 +21,7 @@ use rgmin::vecops::{axpy, dot, nrm2};
 use crate::SaddleError;
 use crate::cell_log::{m3_inv, m3_mul};
 use crate::internal::{CartAxis, Displacement, Rotation, Translation};
-use crate::vec3::{cross3, dot3, norm3, sub3};
+use crate::vec3::{add3, cross3, dot3, norm3, scale3, sub3};
 
 const RESTORE_ITERS: usize = 12;
 const RESTORE_TOL: f64 = 1e-12;
@@ -691,14 +691,6 @@ fn image_entry(images: &[[i32; 3]]) -> Option<Vec<[i32; 3]>> {
     } else {
         Some(images.to_vec())
     }
-}
-
-fn scale3(a: [f64; 3], s: f64) -> [f64; 3] {
-    [a[0] * s, a[1] * s, a[2] * s]
-}
-
-fn add3(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
-    [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
 }
 
 fn scatter3(g: &mut Array1<f64>, atom: usize, v: [f64; 3]) {

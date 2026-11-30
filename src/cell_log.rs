@@ -19,6 +19,7 @@ use ndarray::{Array1, Array2};
 
 use crate::error::SaddleError;
 use crate::mic::Cell;
+use crate::vec3::angle_deg;
 
 /// How the nine lattice numbers enter the packed PES.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -65,11 +66,13 @@ pub fn m3_to_row9(a: M3) -> [f64; 9] {
     ]
 }
 
-fn eye() -> M3 {
+/// The 3x3 identity.
+pub(crate) fn m3_eye() -> M3 {
     [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]
 }
 
-fn add(a: M3, b: M3) -> M3 {
+/// Entrywise sum `a + b`.
+pub(crate) fn m3_add(a: M3, b: M3) -> M3 {
     let mut c = [[0.0; 3]; 3];
     for i in 0..3 {
         for j in 0..3 {
@@ -79,7 +82,8 @@ fn add(a: M3, b: M3) -> M3 {
     c
 }
 
-fn sub(a: M3, b: M3) -> M3 {
+/// Entrywise difference `a - b`.
+pub(crate) fn m3_sub(a: M3, b: M3) -> M3 {
     let mut c = [[0.0; 3]; 3];
     for i in 0..3 {
         for j in 0..3 {
@@ -89,7 +93,8 @@ fn sub(a: M3, b: M3) -> M3 {
     c
 }
 
-fn scale(s: f64, a: M3) -> M3 {
+/// Product `s a`.
+pub(crate) fn m3_scale(s: f64, a: M3) -> M3 {
     let mut c = [[0.0; 3]; 3];
     for i in 0..3 {
         for j in 0..3 {
@@ -152,13 +157,13 @@ pub fn m3_inv(a: M3) -> Result<M3, SaddleError> {
 
 fn sqrtm_db(a: M3) -> Result<M3, SaddleError> {
     let mut y = a;
-    let mut z = eye();
+    let mut z = m3_eye();
     for _ in 0..16 {
         let yi = m3_inv(y)?;
         let zi = m3_inv(z)?;
-        let y1 = scale(0.5, add(y, zi));
-        let z1 = scale(0.5, add(z, yi));
-        if frobenius(sub(y1, y)) < 1e-14 {
+        let y1 = m3_scale(0.5, m3_add(y, zi));
+        let z1 = m3_scale(0.5, m3_add(z, yi));
+        if frobenius(m3_sub(y1, y)) < 1e-14 {
             return Ok(y1);
         }
         y = y1;
@@ -190,15 +195,15 @@ pub fn expm_3x3(u: M3) -> M3 {
     let mut a = u;
     let mut s = 0u32;
     while frobenius(a) > 0.5 && s < 8 {
-        a = scale(0.5, a);
+        a = m3_scale(0.5, a);
         s += 1;
     }
-    let mut term = eye();
-    let mut sum = eye();
+    let mut term = m3_eye();
+    let mut sum = m3_eye();
     for k in 1..14 {
         term = m3_mul(term, a);
-        term = scale(1.0 / k as f64, term);
-        sum = add(sum, term);
+        term = m3_scale(1.0 / k as f64, term);
+        sum = m3_add(sum, term);
     }
     for _ in 0..s {
         sum = m3_mul(sum, sum);
@@ -216,19 +221,19 @@ pub fn expm_3x3(u: M3) -> M3 {
 pub fn logm_3x3(f: M3) -> Result<M3, SaddleError> {
     let mut a = f;
     let mut s = 0u32;
-    while frobenius(sub(a, eye())) > 0.3 && s < 12 {
+    while frobenius(m3_sub(a, m3_eye())) > 0.3 && s < 12 {
         a = sqrtm_db(a)?;
         s += 1;
     }
-    let x = sub(a, eye());
+    let x = m3_sub(a, m3_eye());
     let mut xk = x;
     let mut sum = x;
     for k in 2..18 {
         xk = m3_mul(xk, x);
         let sign = if k % 2 == 0 { -1.0 } else { 1.0 };
-        sum = add(sum, scale(sign / k as f64, xk));
+        sum = m3_add(sum, m3_scale(sign / k as f64, xk));
     }
-    Ok(scale((1u32 << s) as f64, sum))
+    Ok(m3_scale((1u32 << s) as f64, sum))
 }
 
 /// Finite-difference Frechet derivative `d expm(U)[E]`: a central difference of
@@ -236,9 +241,9 @@ pub fn logm_3x3(f: M3) -> Result<M3, SaddleError> {
 pub fn expm_frechet(u: M3, e: M3) -> M3 {
     let n = frobenius(u).max(1.0);
     let eps = 1e-7 * n;
-    let plus = expm_3x3(add(u, scale(eps, e)));
-    let minus = expm_3x3(sub(u, scale(eps, e)));
-    scale(0.5 / eps, sub(plus, minus))
+    let plus = expm_3x3(m3_add(u, m3_scale(eps, e)));
+    let minus = expm_3x3(m3_sub(u, m3_scale(eps, e)));
+    m3_scale(0.5 / eps, m3_sub(plus, minus))
 }
 
 /// Packed Hessian dest can rewrite (niggli `T`). Holds a square matrix over the
@@ -420,7 +425,7 @@ impl CellState {
 
     fn log_deform(&self) -> Result<M3, SaddleError> {
         let f = m3_mul(m3_from_row9(self.cell9()), m3_inv(m3_from_row9(self.orig))?);
-        Ok(scale(self.factor, logm_3x3(f)?))
+        Ok(m3_scale(self.factor, logm_3x3(f)?))
     }
 
     /// Add a masked increment in the active chart and write the cell.
@@ -458,7 +463,7 @@ impl CellState {
                         k += 1;
                     }
                 }
-                let u = scale(1.0 / self.factor, m3_from_row9(l));
+                let u = m3_scale(1.0 / self.factor, m3_from_row9(l));
                 let f = expm_3x3(u);
                 let c = m3_mul(f, m3_from_row9(self.orig));
                 self.apply_cell9(m3_to_row9(c))
@@ -706,16 +711,6 @@ fn cell_from_vecs(
     origin: [f64; 3],
 ) -> Result<Cell, SaddleError> {
     Cell::from_vectors(a, b, c, origin).map_err(|_| SaddleError::Shape("singular cell".into()))
-}
-
-fn angle_deg(u: [f64; 3], v: [f64; 3]) -> f64 {
-    let nu = (u[0] * u[0] + u[1] * u[1] + u[2] * u[2]).sqrt();
-    let nv = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
-    if nu < 1e-18 || nv < 1e-18 {
-        return 0.0;
-    }
-    let c = ((u[0] * v[0] + u[1] * v[1] + u[2] * v[2]) / (nu * nv)).clamp(-1.0, 1.0);
-    c.acos() * 180.0 / std::f64::consts::PI
 }
 
 #[cfg(test)]

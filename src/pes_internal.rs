@@ -22,7 +22,7 @@ use crate::error::SaddleError;
 use crate::mic::Cell;
 use crate::minmode::PointSurface;
 use crate::pes::{CartesianPes, HessUpdate};
-use crate::vec3::{dot3, norm3};
+use crate::vec3::{angle_deg, dot3};
 
 mod auto;
 
@@ -981,16 +981,6 @@ fn internals_grad_from_b(
         bg[i] = acc;
     }
     Ok(solve_bbt(b, &bg))
-}
-
-fn angle_deg(u: [f64; 3], v: [f64; 3]) -> f64 {
-    let nu = norm3(u);
-    let nv = norm3(v);
-    if nu < 1e-18 || nv < 1e-18 {
-        return 0.0;
-    }
-    let c = (dot3(u, v) / (nu * nv)).clamp(-1.0, 1.0);
-    c.acos() * 180.0 / std::f64::consts::PI
 }
 
 /// Niggli-reduce a row-major 3x3 cell in place. Returns whether it rewrote.

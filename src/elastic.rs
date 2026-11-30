@@ -239,7 +239,7 @@ fn octupole_about(positions: &[[f64; 3]], forces: &[[f64; 3]]) -> Result<Octupol
 }
 
 #[allow(clippy::needless_range_loop)]
-fn rotate_quadrupole(q: Quadrupole, rotation: M3) -> Quadrupole {
+pub(crate) fn rotate_quadrupole(q: Quadrupole, rotation: M3) -> Quadrupole {
     let mut out = [[[0.0; 3]; 3]; 3];
     for i in 0..3 {
         for j in 0..3 {

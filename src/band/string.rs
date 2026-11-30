@@ -12,7 +12,6 @@
 //! anchored during reparametrization so each side of it is spaced at
 //! equal arc length on its own.
 
-use std::sync::Mutex;
 use std::sync::atomic::Ordering;
 
 use ndarray::{Array1, Array2, ArrayView1, s};
@@ -20,8 +19,8 @@ use rgmin::{Exp, Method, Oracle};
 
 use super::{
     BandConfig, BandMetrics, BandReport, BandSession, BandState, BandStatus, BandSurface,
-    MetricBuildId, build_solver, climb_target, evaluate_band, max_abs, metric_force, min_mode,
-    pin_fixed_rows, remove_net_translation, zero_fixed,
+    MetricBuildId, build_solver, climb_target, evaluate_band, lock_guard, max_abs, metric_force,
+    min_mode, pin_fixed_rows, remove_net_translation, zero_fixed,
 };
 use crate::error::SaddleError;
 use crate::reparam::{Reparametrization, reparametrize};
@@ -149,13 +148,6 @@ pub(super) struct StringState {
     prev_ci: Option<usize>,
     /// Whether the preceding accepted string step met the force tolerance.
     converged_once: bool,
-}
-
-fn lock_guard<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
-    match mutex.lock() {
-        Ok(guard) => guard,
-        Err(poisoned) => poisoned.into_inner(),
-    }
 }
 
 /// Evolution force of interior image `i`: the full potential force on a

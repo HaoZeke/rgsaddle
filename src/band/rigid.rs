@@ -6,6 +6,7 @@
 
 use ndarray::{Array1, Array2, ArrayView2};
 
+use crate::cell_log::m3_eye as identity;
 use crate::error::SaddleError;
 use crate::kabsch::kabsch_rotation;
 
@@ -194,10 +195,6 @@ fn atom_count(dof: usize) -> Result<usize, SaddleError> {
     Ok(dof / 3)
 }
 
-fn identity() -> [[f64; 3]; 3] {
-    [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]
-}
-
 fn align_onto(
     moving: &[f64],
     reference: &[f64],
@@ -272,6 +269,7 @@ fn apply_transpose(coords: &mut [f64], rotation: &[[f64; 3]; 3], atoms: usize) {
 mod tests {
     use super::*;
     use crate::kabsch::{QUATERNION_TIE, ZERO_SPECTRUM_HITS};
+    use crate::vec3::cross3;
 
     fn cloud(atoms: usize) -> Vec<f64> {
         (0..atoms)
@@ -813,7 +811,7 @@ mod tests {
             }
         }
         let mut rotation = matmul_transpose3(left, right);
-        if det3(rotation) < 0.0 {
+        if crate::cell_log::m3_det(rotation) < 0.0 {
             let mut flip = 0;
             for column in 1..3 {
                 if singular[column] < singular[flip] {
@@ -828,14 +826,6 @@ mod tests {
         rotation
     }
 
-    fn cross3(left: [f64; 3], right: [f64; 3]) -> [f64; 3] {
-        [
-            left[1] * right[2] - left[2] * right[1],
-            left[2] * right[0] - left[0] * right[2],
-            left[0] * right[1] - left[1] * right[0],
-        ]
-    }
-
     fn matmul_transpose3(left: [[f64; 3]; 3], right: [[f64; 3]; 3]) -> [[f64; 3]; 3] {
         let mut out = [[0.0; 3]; 3];
         for (row, left_row) in left.iter().enumerate() {
@@ -848,11 +838,5 @@ mod tests {
             }
         }
         out
-    }
-
-    fn det3(matrix: [[f64; 3]; 3]) -> f64 {
-        matrix[0][0] * (matrix[1][1] * matrix[2][2] - matrix[1][2] * matrix[2][1])
-            - matrix[0][1] * (matrix[1][0] * matrix[2][2] - matrix[1][2] * matrix[2][0])
-            + matrix[0][2] * (matrix[1][0] * matrix[2][1] - matrix[1][1] * matrix[2][0])
     }
 }

@@ -598,11 +598,17 @@ impl Hyperplane {
 
 fn project_rows(vector: ArrayView1<f64>, rows: &[Array1<f64>]) -> Array1<f64> {
     let mut out = vector.to_owned();
-    for row in rows {
-        let coefficient = row.dot(&out);
-        out.scaled_add(-coefficient, row);
-    }
+    remove_directions(&mut out, rows);
     out
+}
+
+/// Subtract from `vector` its component along each of `directions` in
+/// turn, one pass of classical Gram-Schmidt against unit rows.
+pub(crate) fn remove_directions(vector: &mut Array1<f64>, directions: &[Array1<f64>]) {
+    for direction in directions {
+        let along = direction.dot(vector);
+        vector.scaled_add(-along, direction);
+    }
 }
 
 #[allow(clippy::too_many_arguments)]

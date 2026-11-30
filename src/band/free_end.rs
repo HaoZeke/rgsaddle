@@ -59,7 +59,7 @@ use rgmin::{Accept, Control, LevelSetConstraint, Method, Oracle, Solver};
 use super::zoom::resample;
 use super::{
     BandConfig, BandReport, BandSession, BandStatus, BandSurface, MetricBuildId, SAME_ROW_TOL,
-    build_solver, climb_target, image_force, max_abs, min_mode, pin_fixed_rows,
+    build_solver, climb_target, image_force, lock_guard, max_abs, min_mode, pin_fixed_rows,
     remove_net_translation, zero_fixed,
 };
 use crate::error::SaddleError;
@@ -350,13 +350,6 @@ impl FreeEndState {
     pub(super) fn forget_fixed_endpoint(&mut self) {
         self.fixed_endpoint_energy = None;
         self.fixed_endpoint_gradient = None;
-    }
-}
-
-fn lock_guard<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
-    match mutex.lock() {
-        Ok(guard) => guard,
-        Err(poisoned) => poisoned.into_inner(),
     }
 }
 

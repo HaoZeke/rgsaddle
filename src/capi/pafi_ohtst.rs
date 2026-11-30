@@ -4,12 +4,13 @@ use std::slice;
 use ndarray::{Array1, ArrayView1};
 
 use crate::SaddleError;
+use crate::arc_path::ArcPath;
 use crate::minmode::PointSurface;
 use crate::ohtst::{
     AnalyticSurfaceDynamics, Counting, Hyperplane, LangevinConfig, PlaneIntegrator,
     TransmissionCoefficient, TransmissionConfig, sample_plane, transmission_coefficient,
 };
-use crate::pafi::{ArcPath, FreeEnergyProfile, HyperplaneAverage, PafiConfig, pafi_profile};
+use crate::pafi::{FreeEnergyProfile, HyperplaneAverage, PafiConfig, pafi_profile};
 
 use super::{
     RGSADDLE_ABI_MAJOR, RGSADDLE_ABI_MINOR, RGSADDLE_INVALID_PARAMETER, RGSADDLE_NO_EVALUATION,

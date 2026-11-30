@@ -27,6 +27,7 @@
 use ndarray::{Array1, ArrayView1, ArrayView2};
 
 use crate::error::SaddleError;
+use crate::linalg::l2;
 use crate::nichols::{mass_weight, masses_or_ones, sym_eigh};
 
 /// Which stationary structure the partition is aimed at.
@@ -143,10 +144,6 @@ pub fn partitioned_rfo_eigen(
         return Err(SaddleError::NonFinite("partitioned RFO step"));
     }
     Ok(step)
-}
-
-fn l2(v: ArrayView1<f64>) -> f64 {
-    v.dot(&v).sqrt()
 }
 
 fn cartesian_of(

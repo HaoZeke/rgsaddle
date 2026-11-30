@@ -26,6 +26,7 @@ use rgmin::{LbfgsH0, LbfgsPairs, Manifold};
 
 use crate::eigensolve::solve_dense;
 use crate::error::SaddleError;
+use crate::vec3::dot3;
 
 /// Sella default Buckingham / Morse `rho`.
 const DEFAULT_RHO: f64 = 2.5;
@@ -157,7 +158,7 @@ pub fn covalent_pairs(
                 x[3 * j + 1] - x[3 * i + 1],
                 x[3 * j + 2] - x[3 * i + 2],
             ];
-            let r2 = dot3(dx);
+            let r2 = dot3(dx, dx);
             if r2 <= f64::MIN_POSITIVE {
                 continue;
             }
@@ -366,14 +367,7 @@ pub fn retract_force_match<M: Manifold>(
     v: &Array1<f64>,
     eta: f64,
 ) -> Array1<f64> {
-    let vn = nrm2(v.view());
-    if vn < 1e-12 {
-        return x.clone();
-    }
-    let mut s = Array1::zeros(v.len());
-    axpy(eta / vn, v.view(), &mut s);
-    let s = man.project(x, &s);
-    man.retract(x, &s)
+    crate::linalg::retract_hvp(man, x, v, eta, 1.0)
 }
 
 /// Vector transport of a force-match increment from `x_from` to `x_to`:
@@ -958,7 +952,7 @@ fn add_dnonlin(dfn: &mut Array3<f64>, p: &Pair, scale: f64, q: usize, col: usize
 }
 
 fn lj_force(p: &Pair, col: usize, jac: &mut Array2<f64>) {
-    let r2 = dot3(p.xij);
+    let r2 = dot3(p.xij, p.xij);
     let r8 = r2.powi(4);
     let r14 = r8 * r2 * r2 * r2;
     add_col(jac, p, 6.0 / r8, col);
@@ -973,7 +967,7 @@ fn buck_force(
     jac: &mut Array2<f64>,
     dfn: &mut Array3<f64>,
 ) {
-    let r2 = dot3(p.xij);
+    let r2 = dot3(p.xij, p.xij);
     let r = r2.sqrt();
     let r8 = r2.powi(4);
     let expterm = (-rho * r).exp();
@@ -990,7 +984,7 @@ fn morse_force(
     jac: &mut Array2<f64>,
     dfn: &mut Array3<f64>,
 ) {
-    let r = dot3(p.xij).sqrt();
+    let r = dot3(p.xij, p.xij).sqrt();
     let expterm = (-rho * r).exp();
     let exp2 = expterm * expterm;
     add_col(jac, p, -2.0 * rho * exp2 / r, col);
@@ -1007,13 +1001,13 @@ fn bond_force(
     jac: &mut Array2<f64>,
     dfn: &mut Array3<f64>,
 ) {
-    let r = dot3(p.xij).sqrt();
+    let r = dot3(p.xij, p.xij).sqrt();
     add_col(jac, p, 2.0 * (r - r0) / r, col);
     add_dnonlin(dfn, p, -2.0 / r, q, col);
 }
 
 fn lj_hess(p: &Pair, c6: f64, c12: f64, h: &mut Array2<f64>) {
-    let r2 = dot3(p.xij);
+    let r2 = dot3(p.xij, p.xij);
     let r8 = r2.powi(4);
     let r10 = r8 * r2;
     let r14 = r10 * r2 * r2;
@@ -1024,7 +1018,7 @@ fn lj_hess(p: &Pair, c6: f64, c12: f64, h: &mut Array2<f64>) {
 }
 
 fn buck_hess(p: &Pair, a: f64, c6: f64, b: f64, h: &mut Array2<f64>) {
-    let r2 = dot3(p.xij);
+    let r2 = dot3(p.xij, p.xij);
     let r = r2.sqrt();
     let r8 = r2.powi(4);
     let r10 = r8 * r2;
@@ -1035,7 +1029,7 @@ fn buck_hess(p: &Pair, a: f64, c6: f64, b: f64, h: &mut Array2<f64>) {
 }
 
 fn morse_hess(p: &Pair, a: f64, b: f64, rho: f64, h: &mut Array2<f64>) {
-    let r2 = dot3(p.xij);
+    let r2 = dot3(p.xij, p.xij);
     let r = r2.sqrt();
     let expterm = (-rho * r).exp();
     let exp2 = expterm * expterm;
@@ -1046,7 +1040,7 @@ fn morse_hess(p: &Pair, a: f64, b: f64, rho: f64, h: &mut Array2<f64>) {
 }
 
 fn sella_bond_hess(p: &Pair, k: f64, r0: f64, h: &mut Array2<f64>) {
-    let r2 = dot3(p.xij);
+    let r2 = dot3(p.xij, p.xij);
     let r = r2.sqrt();
     let diag = 2.0 * k * (r - r0) / r;
     let rest = 2.0 * k * r0 / (r2 * r);
@@ -1095,15 +1089,11 @@ fn pair_disp(
         x[3 * j + 1] - x[3 * i + 1] + tvec[1],
         x[3 * j + 2] - x[3 * i + 2] + tvec[2],
     ];
-    let r2 = dot3(dx);
+    let r2 = dot3(dx, dx);
     if r2 <= f64::MIN_POSITIVE {
         return Err(SaddleError::NonFinite("force_match bond"));
     }
     Ok((r2.sqrt(), dx))
-}
-
-fn dot3(v: [f64; 3]) -> f64 {
-    v[0] * v[0] + v[1] * v[1] + v[2] * v[2]
 }
 
 fn force_target(g: ArrayView1<f64>) -> Array1<f64> {

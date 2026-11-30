@@ -9,13 +9,13 @@
 
 use ndarray::{Array1, ArrayView1};
 
-use crate::cell_log::{M3, m3_det, m3_inv, m3_mul};
+use crate::cell_log::{M3, m3_add, m3_det, m3_inv, m3_mul, m3_scale, m3_sub};
 use crate::error::SaddleError;
 use crate::vec3::{cross3, dot3, norm3};
 
 /// True when `value` is not strictly above `floor`; NaN is not above
 /// anything, so it fails every bound written with this test.
-fn not_above(value: f64, floor: f64) -> bool {
+pub(crate) fn not_above(value: f64, floor: f64) -> bool {
     value.partial_cmp(&floor) != Some(std::cmp::Ordering::Greater)
 }
 
@@ -38,36 +38,6 @@ pub(crate) fn zero_upper(cell: &mut M3) {
     cell[0][1] = 0.0;
     cell[0][2] = 0.0;
     cell[1][2] = 0.0;
-}
-
-fn m3_scale(s: f64, a: M3) -> M3 {
-    let mut c = [[0.0; 3]; 3];
-    for i in 0..3 {
-        for j in 0..3 {
-            c[i][j] = s * a[i][j];
-        }
-    }
-    c
-}
-
-fn m3_add(a: M3, b: M3) -> M3 {
-    let mut c = [[0.0; 3]; 3];
-    for i in 0..3 {
-        for j in 0..3 {
-            c[i][j] = a[i][j] + b[i][j];
-        }
-    }
-    c
-}
-
-fn m3_sub(a: M3, b: M3) -> M3 {
-    let mut c = [[0.0; 3]; 3];
-    for i in 0..3 {
-        for j in 0..3 {
-            c[i][j] = a[i][j] - b[i][j];
-        }
-    }
-    c
 }
 
 /// Rotate the lab frame so the first lattice vector lies on x and the

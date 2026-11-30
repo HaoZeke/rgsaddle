@@ -64,6 +64,7 @@ use crate::band::{BandConfig, BandSession, BandStatus, BandSurface, Cell, CiConf
 use crate::error::SaddleError;
 use crate::idpp::{IdppConfig, PathInitializer, TricsStartConfig, initialize_path};
 use crate::spring::SpringKind;
+use crate::stats::first_max;
 
 /// Where one new image is placed.
 ///
@@ -287,16 +288,6 @@ pub fn worst_segment(
     } else {
         Ok(first_max(&weights))
     }
-}
-
-fn first_max(values: &[f64]) -> usize {
-    let mut best = 0;
-    for (i, value) in values.iter().enumerate().skip(1) {
-        if *value > values[best] {
-            best = i;
-        }
-    }
-    best
 }
 
 /// Contiguous images owned by one rank.
@@ -1773,7 +1764,6 @@ mod tests {
             worst_segment(&[1.0, 1.0], &[0.0, 1.0, 0.0], 2.0, 2.0).unwrap(),
             0
         );
-        assert_eq!(first_max(&[0.0, -0.0, 0.0]), 0);
         assert_eq!(
             worst_segment(&[0.0, -0.0], &[1.0, 2.0, 1.0], 1.0, 0.0).unwrap(),
             0

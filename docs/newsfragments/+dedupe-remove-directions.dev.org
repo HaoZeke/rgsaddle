@@ -1,0 +1,1 @@
+The OH-TST samplers, transport maps and transmission shooting remove held directions with one helper; results are unchanged to the bit.

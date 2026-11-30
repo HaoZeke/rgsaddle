@@ -35,6 +35,7 @@ use ndarray::Array2;
 #[cfg(test)]
 use std::cell::Cell;
 
+use crate::cell_log::m3_eye as identity;
 use crate::error::SaddleError;
 use crate::internal::jacobi4;
 
@@ -285,10 +286,6 @@ pub fn kabsch_rmsd(reference: &[f64], moving: &[f64], atoms: usize) -> Result<f6
     Ok((residual / atoms as f64).sqrt())
 }
 
-fn identity() -> [[f64; 3]; 3] {
-    [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -370,7 +367,16 @@ mod tests {
     /// cloud and its reflection stay a finite distance apart.
     #[test]
     fn a_mirror_image_is_not_superposed() {
-        let reference = cloud(5);
+        // `cloud` is planar (each coordinate is quadratic in one parameter),
+        // and a planar set is its own mirror image up to a rotation. A cubic
+        // term takes the points out of the plane, so this cloud is chiral.
+        let raw: Vec<f64> = (0..5)
+            .flat_map(|i| {
+                let t = i as f64 + 0.4;
+                [0.3 * t, -0.17 * t * t, 0.05 * t * t * t]
+            })
+            .collect();
+        let reference = centered(&raw, 5);
         let mirrored: Vec<f64> = reference
             .chunks(3)
             .flat_map(|p| [p[0], p[1], -p[2]])
