@@ -11,6 +11,7 @@
 
 use ndarray::{Array1, ArrayView1};
 
+use crate::stats::splitmix64;
 use crate::{BOLTZMANN_EV_PER_K, Cell, SaddleError, angular_scale_rad_s};
 
 /// Which isotropic barostat [`npt_lattice`] applies.
@@ -156,15 +157,6 @@ pub struct NptReport {
     /// both standard errors are zero and both resolved flags are `false`,
     /// and those zeros are not a measured variance.
     pub ensemble_fluctuations: bool,
-}
-
-/// Seed expansion of Steele, Lea and Flood (the SplitMix64 generator).
-fn splitmix64(state: &mut u64) -> u64 {
-    *state = state.wrapping_add(0x9E37_79B9_7F4A_7C15);
-    let mut z = *state;
-    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-    z ^ (z >> 31)
 }
 
 /// xoshiro256** (Blackman and Vigna) with SplitMix64 seeding, the
@@ -717,14 +709,6 @@ mod tests {
     fn stream(seed: u64, length: usize) -> Vec<u64> {
         let mut rng = Rng::new(seed);
         (0..length).map(|_| rng.next_u64()).collect()
-    }
-
-    #[test]
-    fn splitmix64_matches_the_published_stream() {
-        let mut state = 0_u64;
-        assert_eq!(splitmix64(&mut state), 0xE220_A839_7B1D_CDAF);
-        assert_eq!(splitmix64(&mut state), 0x6E78_9E6A_A1B9_65F4);
-        assert_eq!(splitmix64(&mut state), 0x06C4_5D18_8009_454F);
     }
 
     #[test]

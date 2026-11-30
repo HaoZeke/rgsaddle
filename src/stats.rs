@@ -243,6 +243,16 @@ pub fn autocorr_time(values: &[f64]) -> f64 {
     tau.max(0.5)
 }
 
+/// One step of the SplitMix64 generator of Steele, Lea and Flood: advance
+/// `state` by the golden-ratio increment and return its mix.
+pub(crate) fn splitmix64(state: &mut u64) -> u64 {
+    *state = state.wrapping_add(0x9E37_79B9_7F4A_7C15);
+    let mut z = *state;
+    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    z ^ (z >> 31)
+}
+
 /// xoshiro256++. The stream is deterministic for a seed.
 pub struct Rng {
     s: [u64; 4],
@@ -254,11 +264,7 @@ impl Rng {
         let mut z = seed.wrapping_add(0x9E37_79B9_7F4A_7C15);
         let mut s = [0; 4];
         for slot in &mut s {
-            z = z.wrapping_add(0x9E37_79B9_7F4A_7C15);
-            let mut mixed = z;
-            mixed = (mixed ^ (mixed >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-            mixed = (mixed ^ (mixed >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-            *slot = mixed ^ (mixed >> 31);
+            *slot = splitmix64(&mut z);
         }
         Self { s }
     }
@@ -295,6 +301,14 @@ impl Rng {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn splitmix64_matches_the_published_stream() {
+        let mut state = 0_u64;
+        assert_eq!(splitmix64(&mut state), 0xE220_A839_7B1D_CDAF);
+        assert_eq!(splitmix64(&mut state), 0x6E78_9E6A_A1B9_65F4);
+        assert_eq!(splitmix64(&mut state), 0x06C4_5D18_8009_454F);
+    }
 
     #[test]
     fn harmonic_ou_relaxation_is_discarded() {

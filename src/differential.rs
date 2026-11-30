@@ -8,6 +8,7 @@
 //! The max ULP of each kernel is printed with the input that produced it.
 
 use crate::projection::climbing_image_force;
+use crate::stats::splitmix64 as splitmix;
 use crate::tangent::{TangentKind, compute_tangent};
 use ndarray::Array1;
 use proptest::prelude::*;
@@ -17,14 +18,6 @@ use rug::ops::Pow;
 
 const PREC: u32 = 256;
 const SEED: u64 = 0x2026_1011;
-
-fn splitmix(state: &mut u64) -> u64 {
-    *state = state.wrapping_add(0x9E37_79B9_7F4A_7C15);
-    let mut z = *state;
-    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-    z ^ (z >> 31)
-}
 
 fn finite_sample(state: &mut u64) -> f64 {
     let bits = splitmix(state);

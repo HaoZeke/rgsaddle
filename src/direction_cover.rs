@@ -1746,8 +1746,7 @@ impl SplitMix64 {
     }
 
     fn next_u64(&mut self) -> u64 {
-        self.state = self.state.wrapping_add(0x9E37_79B9_7F4A_7C15);
-        mix(self.state, 0)
+        crate::stats::splitmix64(&mut self.state)
     }
 
     fn uniform(&mut self) -> f64 {
