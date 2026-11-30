@@ -243,6 +243,18 @@ pub fn autocorr_time(values: &[f64]) -> f64 {
     tau.max(0.5)
 }
 
+/// Index of the first largest entry of `values`, comparing with `>` so a
+/// later tie (or a NaN) does not move it; zero for one entry.
+pub(crate) fn first_max(values: &[f64]) -> usize {
+    let mut best = 0;
+    for (i, value) in values.iter().enumerate().skip(1) {
+        if *value > values[best] {
+            best = i;
+        }
+    }
+    best
+}
+
 /// One step of the SplitMix64 generator of Steele, Lea and Flood: advance
 /// `state` by the golden-ratio increment and return its mix.
 pub(crate) fn splitmix64(state: &mut u64) -> u64 {
@@ -301,6 +313,13 @@ impl Rng {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn first_max_keeps_the_first_of_tied_maxima() {
+        assert_eq!(first_max(&[0.0, -0.0, 0.0]), 0);
+        assert_eq!(first_max(&[1.0, 3.0, 3.0, 2.0]), 1);
+        assert_eq!(first_max(&[5.0]), 0);
+    }
 
     #[test]
     fn splitmix64_matches_the_published_stream() {

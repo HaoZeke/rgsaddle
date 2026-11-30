@@ -15,6 +15,7 @@ use ndarray::{Array1, Array2, ArrayView2};
 
 use crate::band::lock_guard;
 use crate::error::SaddleError;
+use crate::stats::first_max as peak_index;
 use crate::stencil::{ImageId, Surface};
 
 use super::control::Role;
@@ -506,16 +507,6 @@ fn mark_window(chain: &mut Chain, active: Range<usize>, peak: usize) {
         chain.roles[active.end - 1] = Role::Pinned;
     }
     chain.active = active;
-}
-
-fn peak_index(energies: &[f64]) -> usize {
-    let mut best = 0;
-    for (i, energy) in energies.iter().enumerate().skip(1) {
-        if *energy > energies[best] {
-            best = i;
-        }
-    }
-    best
 }
 
 /// Equal-arc cubic Hermite. Endpoints stay put. The tangent at the
