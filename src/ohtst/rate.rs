@@ -303,15 +303,11 @@ mod tests {
     }
     use crate::ohtst::sample::{LangevinConfig, sample_plane};
     use crate::ohtst::work::{WorkEstimate, WorkNode};
+    use crate::spline::simpson_rule;
     use ndarray::{Array1, array};
 
     fn simpson(f: impl Fn(f64) -> f64, a: f64, b: f64, steps: usize) -> f64 {
-        let h = (b - a) / steps as f64;
-        let mut sum = f(a) + f(b);
-        for i in 1..steps {
-            sum += f(a + i as f64 * h) * if i % 2 == 1 { 4.0 } else { 2.0 };
-        }
-        sum * h / 3.0
+        simpson_rule(a, b, steps / 2).map(|(x, w)| w * f(x)).sum()
     }
 
     /// `⟨(n̂ · v)₊⟩` for `vᵢ ~ N(0, kT/mᵢ)` in two dimensions, with
