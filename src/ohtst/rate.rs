@@ -47,6 +47,7 @@ use crate::ohtst::reactant::ReactantDensity;
 use crate::ohtst::sample::PlaneSample;
 use crate::ohtst::transmission::TransmissionEstimate;
 use crate::ohtst::work::ReversibleWork;
+pub use crate::projector::flux_mass;
 
 /// The OH-TST rate and its parts, each with its standard error.
 #[non_exhaustive]
@@ -265,32 +266,6 @@ pub fn plane_transmission<S: PointSurface>(
         sample.plane.normal(),
         config,
     )
-}
-
-/// The mass for flux along the Cartesian direction `normal`, normalized
-/// here: `1 / Σ nᵢ²/mᵢ` with one mass per coordinate.
-pub fn flux_mass(normal: ArrayView1<f64>, masses: ArrayView1<f64>) -> Result<f64, SaddleError> {
-    if normal.len() != masses.len() || normal.is_empty() {
-        return Err(SaddleError::Shape(
-            "a normal and its masses differ in length".into(),
-        ));
-    }
-    if !masses.iter().all(|m| m.is_finite() && *m > 0.0) {
-        return Err(SaddleError::Invalid(
-            "masses must be finite and positive".into(),
-        ));
-    }
-    let norm2 = normal.dot(&normal);
-    if !(norm2.is_finite() && norm2 > 0.0) {
-        return Err(SaddleError::Invalid("the normal vanishes".into()));
-    }
-    let inverse: f64 = normal
-        .iter()
-        .zip(masses.iter())
-        .map(|(n, m)| n * n / m)
-        .sum::<f64>()
-        / norm2;
-    Ok(1.0 / inverse)
 }
 
 #[cfg(test)]
