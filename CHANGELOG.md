@@ -210,7 +210,7 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 - Clearing dynamic NEB drops the cached assembly and the solver's stored force, so an exponential metric band does not keep a masked driving force. `BandSession::reset` drops the dynamic image answers, the step pin and the step origin when the surface changes. `DyNEB.set_positions` reads the band force once, then moves every image that is still free. A non-finite `fmax` or `scale_fmax` on `rgsaddle_band_set_dynamic` and `rgsaddle_dyneb_mask` returns `RGSADDLE_NON_FINITE`. The simplified string method and free-end adaptive NEB stay on the refused list of `rgsaddle_band_set_dynamic`.
 
-- Corrected the DyNEB paper DOI to `10.1021/acs.jctc.9b00633` and aligned the Dynamic NEB reference text across Rust and documentation sources.
+- Corrected the DOI of the DyNEB paper by Lindgren and co-workers to `10.1021/acs.jctc.9b00633` and aligned the Dynamic NEB reference text across Rust and documentation sources.
 
 - Corrected the bibliography records for the Nichols walking papers, the benchmark paper, the DyNEB paper, and the preconditioning paper so each key, author list, and DOI agrees with the registry, and cited the EON software paper from the AutoNEB guide.
 
