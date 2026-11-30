@@ -58,6 +58,7 @@ use rgmin::{LbfgsH0, LbfgsPairs, Method};
 use crate::error::SaddleError;
 use crate::force::ForceGate;
 use crate::idpp::{PathInitializer, initialize_path};
+use crate::kabsch::kabsch_rotation;
 use crate::minmode::{
     MinModeConfig, MinModeKind, MinModeSession, MinModeStatus, PointSurface, translated_gradient,
 };
@@ -427,7 +428,14 @@ fn connect_force(
         let down_minus = minimize(&mut ev, &minus, settings)?;
         let mut unique = Vec::new();
         for node in [left_min, right_min, down_plus, down_minus] {
-            if unique.iter().any(|kept: &Img| same_basin(kept, &node)) {
+            let mut seen = false;
+            for kept in &unique {
+                if same_basin(kept, &node)? {
+                    seen = true;
+                    break;
+                }
+            }
+            if seen {
                 continue;
             }
             unique.push(node);
@@ -1220,7 +1228,7 @@ fn search_pair(
     let mut ev = Eval { f: energy_force };
     let a = minimize(&mut ev, left, settings)?;
     let mut b = minimize(&mut ev, right, settings)?;
-    let (b_pos, b_force) = align_to(&b.pos, &b.force, &a.pos);
+    let (b_pos, b_force) = align_to(&b.pos, &b.force, &a.pos)?;
     b.pos = b_pos;
     b.force = b_force;
     let mut nodes = vec![a.clone(), b.clone()];
@@ -1254,7 +1262,7 @@ fn search_pair(
         }
         let (isegment, _) = select(&segments, &nodes, settings.energy_difference_threshold);
         let mut pair = [nodes[isegment].clone(), nodes[isegment + 1].clone()];
-        let (pos, force) = align_to(&pair[1].pos, &pair[1].force, &pair[0].pos);
+        let (pos, force) = align_to(&pair[1].pos, &pair[1].force, &pair[0].pos)?;
         pair[1].pos = pos;
         pair[1].force = force;
         let outcome = optimization_loop(&mut ev, pair, settings)?;
@@ -1895,7 +1903,11 @@ fn minimize(ev: &mut Eval<'_>, pos: &[f64], settings: &Settings) -> Result<Img, 
     }
 }
 
-fn align_to(pos: &[f64], force: &[f64], target: &[f64]) -> (Vec<f64>, Vec<f64>) {
+fn align_to(
+    pos: &[f64],
+    force: &[f64],
+    target: &[f64],
+) -> Result<(Vec<f64>, Vec<f64>), SaddleError> {
     let n = pos.len() / 3;
     let mut c = [0.0; 3];
     let mut c0 = [0.0; 3];
@@ -1910,138 +1922,26 @@ fn align_to(pos: &[f64], force: &[f64], target: &[f64]) -> (Vec<f64>, Vec<f64>) 
         c0[k] /= n as f64;
     }
     // ASE rotation_matrix_from_points(source.T, target.T): quaternion Kabsch.
-    let mut r11 = 0.0;
-    let mut r22 = 0.0;
-    let mut r33 = 0.0;
-    let mut r12 = 0.0;
-    let mut r23 = 0.0;
-    let mut r31 = 0.0;
-    let mut r13 = 0.0;
-    let mut r21 = 0.0;
-    let mut r32 = 0.0;
-    for i in 0..n {
-        let px = pos[3 * i] - c[0];
-        let py = pos[3 * i + 1] - c[1];
-        let pz = pos[3 * i + 2] - c[2];
-        let qx = target[3 * i] - c0[0];
-        let qy = target[3 * i + 1] - c0[1];
-        let qz = target[3 * i + 2] - c0[2];
-        r11 += px * qx;
-        r22 += py * qy;
-        r33 += pz * qz;
-        r12 += px * qy;
-        r23 += py * qz;
-        r31 += pz * qx;
-        r13 += px * qz;
-        r21 += py * qx;
-        r32 += pz * qy;
-    }
-    let rot = quaternion_rotation(r11, r22, r33, r12, r23, r31, r13, r21, r32);
+    let source: Vec<f64> = (0..3 * n).map(|slot| pos[slot] - c[slot % 3]).collect();
+    let destination: Vec<f64> = (0..3 * n).map(|slot| target[slot] - c0[slot % 3]).collect();
+    let rot = kabsch_rotation(&source, &destination, n)?;
     let mut out = vec![0.0; pos.len()];
     let mut fout = vec![0.0; force.len()];
     for i in 0..n {
-        let p = [
-            pos[3 * i] - c[0],
-            pos[3 * i + 1] - c[1],
-            pos[3 * i + 2] - c[2],
-        ];
+        let p = [source[3 * i], source[3 * i + 1], source[3 * i + 2]];
         let f = [force[3 * i], force[3 * i + 1], force[3 * i + 2]];
         for r in 0..3 {
             let mut vp = c0[r];
             let mut vf = 0.0;
             for col in 0..3 {
-                vp += p[col] * rot[(r, col)];
-                vf += f[col] * rot[(r, col)];
+                vp += p[col] * rot[r][col];
+                vf += f[col] * rot[r][col];
             }
             out[3 * i + r] = vp;
             fout[3 * i + r] = vf;
         }
     }
-    (out, fout)
-}
-
-struct Mat3 {
-    v: [f64; 9],
-}
-
-impl Mat3 {
-    // The Kani build leaves faer off, so the quaternion caller is not compiled.
-    #[cfg_attr(not(feature = "faer"), allow(dead_code))]
-    fn zero() -> Self {
-        Self { v: [0.0; 9] }
-    }
-}
-
-impl std::ops::Index<(usize, usize)> for Mat3 {
-    type Output = f64;
-    fn index(&self, (r, c): (usize, usize)) -> &f64 {
-        &self.v[3 * r + c]
-    }
-}
-
-impl std::ops::IndexMut<(usize, usize)> for Mat3 {
-    fn index_mut(&mut self, (r, c): (usize, usize)) -> &mut f64 {
-        &mut self.v[3 * r + c]
-    }
-}
-
-fn quaternion_rotation(
-    r11: f64,
-    r22: f64,
-    r33: f64,
-    r12: f64,
-    r23: f64,
-    r31: f64,
-    r13: f64,
-    r21: f64,
-    r32: f64,
-) -> Mat3 {
-    // The Kani build turns faer off. Those harnesses return before connect.
-    // A call that reaches this panic fails the proof.
-    #[cfg(not(feature = "faer"))]
-    {
-        let _ = (r11, r22, r33, r12, r23, r31, r13, r21, r32);
-        panic!("quaternion spectrum requires the faer feature");
-    }
-    #[cfg(feature = "faer")]
-    {
-        let f = [
-            [r11 + r22 + r33, r23 - r32, r31 - r13, r12 - r21],
-            [r23 - r32, r11 - r22 - r33, r12 + r21, r13 + r31],
-            [r31 - r13, r12 + r21, -r11 + r22 - r33, r23 + r32],
-            [r12 - r21, r13 + r31, r23 + r32, -r11 - r22 + r33],
-        ];
-        let mut m = faer::Mat::<f64>::zeros(4, 4);
-        for i in 0..4 {
-            for j in 0..4 {
-                m[(i, j)] = f[i][j];
-            }
-        }
-        let eig = m
-            .self_adjoint_eigen(faer::Side::Lower)
-            .expect("quaternion eigh");
-        let mut best = 0;
-        for k in 1..4 {
-            if eig.S()[k] > eig.S()[best] {
-                best = k;
-            }
-        }
-        let q0 = eig.U()[(0, best)];
-        let q1 = eig.U()[(1, best)];
-        let q2 = eig.U()[(2, best)];
-        let q3 = eig.U()[(3, best)];
-        let mut rot = Mat3::zero();
-        rot[(0, 0)] = q0 * q0 + q1 * q1 - q2 * q2 - q3 * q3;
-        rot[(0, 1)] = 2.0 * (q1 * q2 - q0 * q3);
-        rot[(0, 2)] = 2.0 * (q1 * q3 + q0 * q2);
-        rot[(1, 0)] = 2.0 * (q1 * q2 + q0 * q3);
-        rot[(1, 1)] = q0 * q0 - q1 * q1 + q2 * q2 - q3 * q3;
-        rot[(1, 2)] = 2.0 * (q2 * q3 - q0 * q1);
-        rot[(2, 0)] = 2.0 * (q1 * q3 - q0 * q2);
-        rot[(2, 1)] = 2.0 * (q2 * q3 + q0 * q1);
-        rot[(2, 2)] = q0 * q0 - q1 * q1 - q2 * q2 + q3 * q3;
-        rot
-    }
+    Ok((out, fout))
 }
 
 fn midpoint(a: &[f64], b: &[f64]) -> Vec<f64> {
@@ -2160,18 +2060,18 @@ fn max_atom(v: &[f64]) -> f64 {
         .fold(0.0, f64::max)
 }
 
-fn same_basin(a: &Img, b: &Img) -> bool {
+fn same_basin(a: &Img, b: &Img) -> Result<bool, SaddleError> {
     if (a.energy - b.energy).abs() >= 0.05 {
-        return false;
+        return Ok(false);
     }
-    let (pos, _) = align_to(&a.pos, &a.force, &b.pos);
+    let (pos, _) = align_to(&a.pos, &a.force, &b.pos)?;
     let atoms = (pos.len() / 3).max(1) as f64;
     let mut acc = 0.0;
     for (x, y) in pos.iter().zip(&b.pos) {
         let d = x - y;
         acc += d * d;
     }
-    (acc / atoms).sqrt() < 0.30
+    Ok((acc / atoms).sqrt() < 0.30)
 }
 
 fn gradient(ev: &mut Eval<'_>, pos: &[f64]) -> Result<Vec<f64>, SaddleError> {
@@ -2325,7 +2225,7 @@ fn rigid_basis(pos: &[f64]) -> Vec<Vec<f64>> {
 }
 
 fn eigh_dense(matrix: &[Vec<f64>]) -> (Vec<f64>, Vec<Vec<f64>>) {
-    // Same faer gate as `quaternion_rotation`.
+    // The Kani build turns faer off. Those harnesses return before connect.
     #[cfg(not(feature = "faer"))]
     {
         let _ = matrix;
