@@ -367,14 +367,7 @@ pub fn retract_force_match<M: Manifold>(
     v: &Array1<f64>,
     eta: f64,
 ) -> Array1<f64> {
-    let vn = nrm2(v.view());
-    if vn < 1e-12 {
-        return x.clone();
-    }
-    let mut s = Array1::zeros(v.len());
-    axpy(eta / vn, v.view(), &mut s);
-    let s = man.project(x, &s);
-    man.retract(x, &s)
+    crate::linalg::retract_hvp(man, x, v, eta, 1.0)
 }
 
 /// Vector transport of a force-match increment from `x_from` to `x_to`:
