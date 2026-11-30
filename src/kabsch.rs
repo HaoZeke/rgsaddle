@@ -367,7 +367,16 @@ mod tests {
     /// cloud and its reflection stay a finite distance apart.
     #[test]
     fn a_mirror_image_is_not_superposed() {
-        let reference = cloud(5);
+        // `cloud` is planar (each coordinate is quadratic in one parameter),
+        // and a planar set is its own mirror image up to a rotation. A cubic
+        // term takes the points out of the plane, so this cloud is chiral.
+        let raw: Vec<f64> = (0..5)
+            .flat_map(|i| {
+                let t = i as f64 + 0.4;
+                [0.3 * t, -0.17 * t * t, 0.05 * t * t * t]
+            })
+            .collect();
+        let reference = centered(&raw, 5);
         let mirrored: Vec<f64> = reference
             .chunks(3)
             .flat_map(|p| [p[0], p[1], -p[2]])
