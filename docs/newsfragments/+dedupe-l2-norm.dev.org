@@ -1,0 +1,1 @@
+The partitioned RFO step and IDPP share one Euclidean norm.

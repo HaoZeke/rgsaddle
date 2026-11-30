@@ -442,6 +442,11 @@ impl NumericalHessian {
     }
 }
 
+/// Euclidean norm `√(v · v)` with the `ndarray` dot product.
+pub(crate) fn l2(v: ArrayView1<f64>) -> f64 {
+    v.dot(&v).sqrt()
+}
+
 /// Modified Gram-Schmidt. Columns of `x` are orthonormalized against
 /// each other and against the optional `y` basis, which is assumed
 /// orthonormal already. Columns with residual norm at most `eps` are dropped.

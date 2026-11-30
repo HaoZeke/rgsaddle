@@ -25,6 +25,7 @@ use ndarray::{Array1, Array2, ArrayView1, ArrayView2, s};
 
 use crate::band::pin_fixed_rows;
 use crate::error::SaddleError;
+use crate::linalg::l2;
 use crate::mic::{self, Cell};
 use crate::trics::{TricsConfig, trics_path};
 
@@ -394,14 +395,14 @@ pub fn sidpp_path(
         &d_init * (1.0 - xi) + &d_final * xi
     };
     let dof = reactant.len();
-    let seg = |a: &Array1<f64>, b: &Array1<f64>| norm(&mic_diff(a.view(), b.view(), cell));
+    let seg = |a: &Array1<f64>, b: &Array1<f64>| l2(mic_diff(a.view(), b.view(), cell).view());
     let mut images = vec![reactant.to_owned(), line.row(1).to_owned()];
     if n_images > 3 {
         images.push(line.row(last - 1).to_owned());
     }
     images.push(product.to_owned());
     let mut n_left = 1;
-    let mut d_id = norm(&mic_diff(product, reactant, cell)) / last as f64;
+    let mut d_id = l2(mic_diff(product, reactant, cell).view()) / last as f64;
     loop {
         let len = images.len();
         let full = len == n_images;
@@ -491,7 +492,7 @@ impl GrowBand {
             let plus = mic_diff(images[l + 1].view(), images[l].view(), self.cell.as_ref());
             let minus = mic_diff(images[l].view(), images[l - 1].view(), self.cell.as_ref());
             let tau = tangent(&plus, &minus, &values[l - 1..l + 2], false);
-            let spring = self.springs[l] * norm(&plus) - self.springs[l - 1] * norm(&minus);
+            let spring = self.springs[l] * l2(plus.view()) - self.springs[l - 1] * l2(minus.view());
             let f = &tau * (grads[l].dot(&tau) + spring) - &grads[l];
             force.slice_mut(s![(l - 1) * dof..l * dof]).assign(&f);
         }
@@ -568,12 +569,8 @@ fn mic_diff(a: ArrayView1<f64>, b: ArrayView1<f64>, cell: Option<&Cell>) -> Arra
     d
 }
 
-fn norm(v: &Array1<f64>) -> f64 {
-    v.dot(v).sqrt()
-}
-
 fn unit(v: &Array1<f64>) -> Array1<f64> {
-    let n = norm(v);
+    let n = l2(v.view());
     if n > 0.0 { v / n } else { v.clone() }
 }
 
@@ -1310,7 +1307,7 @@ fn equal_arc(path: &mut Array2<f64>, cell: Option<&Cell>) -> Result<(), SaddleEr
         let d = mic_diff(original.row(i), original.row(i - 1), cell);
         let row = &unwrapped.row(i - 1) + &d;
         unwrapped.row_mut(i).assign(&row);
-        let length = norm(&d);
+        let length = l2(d.view());
         if !length.is_finite() {
             return Err(SaddleError::NonFinite("sequential IDPP arc length"));
         }
@@ -1383,8 +1380,8 @@ fn band_force(
         let target = pair_target(d_init, d_final, xi, inverse);
         let (value, grad) = idpp_value_grad(path.row(i), target.view(), cell)?;
         energy += value;
-        let dist_next = norm(&mic_diff(path.row(i + 1), path.row(i), cell));
-        let dist_prev = norm(&mic_diff(path.row(i), path.row(i - 1), cell));
+        let dist_next = l2(mic_diff(path.row(i + 1), path.row(i), cell).view());
+        let dist_prev = l2(mic_diff(path.row(i), path.row(i - 1), cell).view());
         let tangent = unit(&mic_diff(path.row(i + 1), path.row(i - 1), cell));
         let mut force = -grad;
         let parallel = force.dot(&tangent);
