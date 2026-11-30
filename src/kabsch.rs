@@ -35,6 +35,7 @@ use ndarray::Array2;
 #[cfg(test)]
 use std::cell::Cell;
 
+use crate::cell_log::m3_eye as identity;
 use crate::error::SaddleError;
 use crate::internal::jacobi4;
 
@@ -283,10 +284,6 @@ pub fn kabsch_rmsd(reference: &[f64], moving: &[f64], atoms: usize) -> Result<f6
         return Err(SaddleError::NonFinite("Kabsch distance"));
     }
     Ok((residual / atoms as f64).sqrt())
-}
-
-fn identity() -> [[f64; 3]; 3] {
-    [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]
 }
 
 #[cfg(test)]

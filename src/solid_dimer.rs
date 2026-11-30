@@ -48,7 +48,9 @@ use std::sync::Mutex;
 use ndarray::{Array1, Array2, ArrayView1, s};
 use thiserror::Error;
 
-use crate::cell_log::{M3, m3_det, m3_from_row9, m3_inv, m3_mul, m3_to_row9};
+use crate::cell_log::{
+    M3, m3_add as add, m3_det, m3_from_row9, m3_inv, m3_mul, m3_scale as scale, m3_to_row9,
+};
 use crate::error::SaddleError;
 use crate::minmode::{MinModeConfig, MinModeReport, MinModeSession, MinModeStatus, PointSurface};
 use crate::solid_state::{orient_lower_triangular, solid_state_jacobian, zero_upper};
@@ -1989,26 +1991,6 @@ fn transpose(a: M3) -> M3 {
         [a[0][1], a[1][1], a[2][1]],
         [a[0][2], a[1][2], a[2][2]],
     ]
-}
-
-fn scale(s: f64, a: M3) -> M3 {
-    let mut c = [[0.0; 3]; 3];
-    for i in 0..3 {
-        for j in 0..3 {
-            c[i][j] = s * a[i][j];
-        }
-    }
-    c
-}
-
-fn add(a: M3, b: M3) -> M3 {
-    let mut c = [[0.0; 3]; 3];
-    for i in 0..3 {
-        for j in 0..3 {
-            c[i][j] = a[i][j] + b[i][j];
-        }
-    }
-    c
 }
 
 /// Same frame as [`orient_lower_triangular`], applied to the atomic mode too.

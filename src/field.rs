@@ -16,7 +16,7 @@
 use crate::cell_log::M3;
 use crate::elastic::{LocalField, StrainGradient};
 use crate::error::SaddleError;
-use crate::strain_rate::{ElasticDipole, Strain};
+use crate::strain_rate::{ElasticDipole, Strain, symmetrize};
 use crate::vec3::{norm3 as length, sub3 as sub_vec};
 
 const PI: f64 = std::f64::consts::PI;
@@ -820,14 +820,4 @@ fn powers(r: [f64; 3]) -> (f64, f64, f64, f64) {
 
 fn kronecker(i: usize, j: usize) -> f64 {
     if i == j { 1.0 } else { 0.0 }
-}
-
-fn symmetrize(m: M3) -> M3 {
-    let mut out = [[0.0; 3]; 3];
-    for i in 0..3 {
-        for j in 0..3 {
-            out[i][j] = 0.5 * (m[i][j] + m[j][i]);
-        }
-    }
-    out
 }

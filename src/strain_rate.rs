@@ -47,7 +47,7 @@ use std::fmt;
 
 use ndarray::{Array1, Array2, ArrayView1, ArrayView2};
 
-use crate::cell_log::M3;
+use crate::cell_log::{M3, m3_det as det, m3_eye as identity, m3_sub as sub};
 use crate::elastic::{LocalField, Quadrupole, quadrupole_energy};
 use crate::error::SaddleError;
 use crate::json::{Json, obj_get, parse_json, required_f64, required_matrix, required_str};
@@ -1085,10 +1085,6 @@ fn rotate_moment(moment: Quadrupole, rotation: M3) -> Quadrupole {
     out
 }
 
-fn identity() -> M3 {
-    [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]
-}
-
 fn deform_vectors(values: &Array1<f64>, eps: M3) -> Result<Array1<f64>, SaddleError> {
     if !values.len().is_multiple_of(3) {
         return Err(SaddleError::Shape(
@@ -1407,16 +1403,6 @@ fn voigt_weight(index: usize) -> f64 {
     if index < 3 { 1.0 } else { 2.0 }
 }
 
-fn sub(a: M3, b: M3) -> M3 {
-    let mut out = [[0.0; 3]; 3];
-    for i in 0..3 {
-        for j in 0..3 {
-            out[i][j] = a[i][j] - b[i][j];
-        }
-    }
-    out
-}
-
 fn finite_m3(m: M3) -> bool {
     m.iter().flatten().all(|value| value.is_finite())
 }
@@ -1434,12 +1420,6 @@ fn strain_distance(a: M3, b: M3) -> f64 {
         }
     }
     acc.sqrt()
-}
-
-fn det(m: M3) -> f64 {
-    m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1])
-        - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0])
-        + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0])
 }
 
 fn invert6(matrix: &[[f64; 6]; 6]) -> Result<[[f64; 6]; 6], SaddleError> {

@@ -18,6 +18,7 @@
 //! doi:10.1103/PhysRevB.88.134102.  Repeating the angular quadrature and the
 //! outer image sphere supplies the reported numerical error estimate.
 
+use crate::cell_log::m3_det;
 use crate::error::SaddleError;
 use crate::strain_rate::{BOLTZMANN_EV_PER_K, ElasticDipole};
 use crate::vec3::{cross3 as cross, dot3 as dot};
@@ -723,9 +724,7 @@ fn acoustic(constants: Tensor4, direction: [f64; 3]) -> [[f64; 3]; 3] {
 /// definite matrix the Hadamard and Fischer inequalities make the two
 /// lower floors implied by the determinant floor.
 fn invert3(matrix: [[f64; 3]; 3]) -> Result<[[f64; 3]; 3], SaddleError> {
-    let det = matrix[0][0] * (matrix[1][1] * matrix[2][2] - matrix[1][2] * matrix[2][1])
-        - matrix[0][1] * (matrix[1][0] * matrix[2][2] - matrix[1][2] * matrix[2][0])
-        + matrix[0][2] * (matrix[1][0] * matrix[2][1] - matrix[1][1] * matrix[2][0]);
+    let det = m3_det(matrix);
     let scale = matrix
         .iter()
         .flatten()
