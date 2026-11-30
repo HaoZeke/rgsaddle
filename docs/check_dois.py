@@ -35,8 +35,12 @@ DOI_URL = re.compile(
     r"https://doi\.org/(10\.\d{4,9}/[-._;()/:A-Z0-9%]+)",
     re.IGNORECASE,
 )
+# A suffix may contain brackets, as a SICI does. The match ends on a
+# letter or digit, so a trailing closer stays outside the handle: the
+# angle bracket of changelog markup such as <doi:...>, and the other
+# closers that can follow a citation.
 DOI_TEXT = re.compile(
-    r"\bdoi:(10\.[-._;()/:<>A-Z0-9]+)",
+    r"\bdoi:(10\.[-._;()/:<>A-Z0-9]*[A-Z0-9])",
     re.IGNORECASE,
 )
 DOI_FIELD = re.compile(r"^\s*doi\s*=\s*[{\"']([^}\"']+)", re.IGNORECASE | re.MULTILINE)

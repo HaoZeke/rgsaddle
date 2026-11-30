@@ -518,7 +518,7 @@ impl IrcSession {
         })
     }
 
-    /// The gate scalar. [`ForceGate::MassWeightedL2`] uses this session's
+    /// The gate scalar. [`crate::ForceGate::MassWeightedL2`] uses this session's
     /// square-root masses; the other gates do not.
     fn force_scalar(&self, g: ArrayView1<f64>) -> f64 {
         self.config

@@ -59,6 +59,34 @@ def test_slash_between_other_letters_is_not_folded(
     assert _authors(monkeypatch, "b/c", "Ann") == [["b", "c", "ann"]]
 
 
+def test_trailing_closer_stays_outside_the_doi() -> None:
+    """Changelog markup and other closers are not part of the handle."""
+    suffix = _joined("10.", "1021/", "acs.jctc.2c00395")
+    wrapped = "<doi:" + suffix + ">"
+    match = check_dois.DOI_TEXT.search(wrapped)
+    assert match is not None
+    assert match.group(1) == suffix
+    for closer in (">", ")", "]", "}", ".", ",", ";", ":", '"', "'"):
+        found = check_dois.DOI_TEXT.search("doi:" + suffix + closer + " ")
+        assert found is not None
+        assert found.group(1) == suffix
+
+
+def test_sici_suffix_keeps_internal_brackets() -> None:
+    body = _joined(
+        "10.",
+        "1002/(SICI)1096-987X(199605)17:7<888::AID-JCC12>3.0.CO;2-",
+        "7",
+    )
+    match = check_dois.DOI_TEXT.search("see doi:" + body + " next")
+    assert match is not None
+    assert match.group(1) == body
+    paren = _joined("10.", "1000/", "foo(bar)baz")
+    found = check_dois.DOI_TEXT.search("doi:" + paren)
+    assert found is not None
+    assert found.group(1) == paren
+
+
 def test_plain_valid_doi_passes(monkeypatch: pytest.MonkeyPatch) -> None:
     doi = _joined("10.", "1000/", "182")
     assert check_dois.canonicalize_doi(doi) == doi
