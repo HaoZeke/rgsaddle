@@ -138,10 +138,7 @@ impl<'a, S: PointSurface> PlaneControl<'a, S> {
     }
 
     fn project(&self, v: &mut Array1<f64>) {
-        for direction in &self.held {
-            let c = direction.dot(v);
-            v.scaled_add(-c, direction);
-        }
+        crate::projector::remove_directions(v, &self.held);
     }
 
     fn apply(&mut self, v: &Array1<f64>) -> Result<Array1<f64>, SaddleError> {

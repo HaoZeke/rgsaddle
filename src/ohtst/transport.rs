@@ -44,6 +44,7 @@ use ndarray::{Array1, Array2, ArrayView1, Axis};
 use crate::eigensolve::exact_eigh;
 use crate::error::SaddleError;
 use crate::ohtst::plane::Hyperplane;
+use crate::projector::remove_directions as project_out;
 use crate::stats::Rng;
 
 /// How samples of one plane are carried onto the next for BAR and MBAR.
@@ -446,13 +447,6 @@ impl Affine {
         let z = q - &self.to;
         let correction = self.basis.t().dot(&self.backward.dot(&self.basis.dot(&z)));
         &self.from + &z + correction
-    }
-}
-
-fn project_out(v: &mut Array1<f64>, directions: &[Array1<f64>]) {
-    for d in directions {
-        let c = d.dot(v);
-        v.scaled_add(-c, d);
     }
 }
 

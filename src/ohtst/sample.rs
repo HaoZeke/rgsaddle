@@ -25,6 +25,7 @@ use crate::ohtst::control::{HarmonicReference, PlaneControl};
 use crate::ohtst::plane::{Hyperplane, orthonormal_rows};
 use crate::projector::{
     HyperplaneEnsemble, HyperplaneObservation, HyperplaneSampleBudget, HyperplaneSampler,
+    remove_directions,
 };
 use crate::region::Region;
 use crate::stats::{EquilibrationReport, Rng, autocorr_time, batch_blocks, equilibrate};
@@ -986,13 +987,6 @@ fn independent_constraints(
         rows.row_mut(index).assign(&row);
     }
     Ok(orthonormal_rows(rows.view(), n))
-}
-
-fn remove_directions(vector: &mut Array1<f64>, directions: &[Array1<f64>]) {
-    for direction in directions {
-        let along = direction.dot(vector);
-        vector.scaled_add(-along, direction);
-    }
 }
 
 fn pilot_report(
