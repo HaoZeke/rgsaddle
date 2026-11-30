@@ -19,6 +19,7 @@ use ndarray::{Array1, Array2};
 
 use crate::error::SaddleError;
 use crate::mic::Cell;
+use crate::vec3::angle_deg;
 
 /// How the nine lattice numbers enter the packed PES.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -706,16 +707,6 @@ fn cell_from_vecs(
     origin: [f64; 3],
 ) -> Result<Cell, SaddleError> {
     Cell::from_vectors(a, b, c, origin).map_err(|_| SaddleError::Shape("singular cell".into()))
-}
-
-fn angle_deg(u: [f64; 3], v: [f64; 3]) -> f64 {
-    let nu = (u[0] * u[0] + u[1] * u[1] + u[2] * u[2]).sqrt();
-    let nv = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
-    if nu < 1e-18 || nv < 1e-18 {
-        return 0.0;
-    }
-    let c = ((u[0] * v[0] + u[1] * v[1] + u[2] * v[2]) / (nu * nv)).clamp(-1.0, 1.0);
-    c.acos() * 180.0 / std::f64::consts::PI
 }
 
 #[cfg(test)]

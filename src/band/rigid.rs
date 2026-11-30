@@ -272,6 +272,7 @@ fn apply_transpose(coords: &mut [f64], rotation: &[[f64; 3]; 3], atoms: usize) {
 mod tests {
     use super::*;
     use crate::kabsch::{QUATERNION_TIE, ZERO_SPECTRUM_HITS};
+    use crate::vec3::cross3;
 
     fn cloud(atoms: usize) -> Vec<f64> {
         (0..atoms)
@@ -826,14 +827,6 @@ mod tests {
             rotation = matmul_transpose3(left, right);
         }
         rotation
-    }
-
-    fn cross3(left: [f64; 3], right: [f64; 3]) -> [f64; 3] {
-        [
-            left[1] * right[2] - left[2] * right[1],
-            left[2] * right[0] - left[0] * right[2],
-            left[0] * right[1] - left[1] * right[0],
-        ]
     }
 
     fn matmul_transpose3(left: [[f64; 3]; 3], right: [[f64; 3]; 3]) -> [[f64; 3]; 3] {

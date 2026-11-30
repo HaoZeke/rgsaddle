@@ -17,6 +17,7 @@ use ndarray::ArrayView1;
 
 use crate::cell_log::{M3, m3_det, m3_inv};
 use crate::error::SaddleError;
+use crate::vec3::sub3 as sub;
 
 /// Occupancy of every reference site.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -171,10 +172,6 @@ fn fractional(r: [f64; 3], inv: M3) -> [f64; 3] {
         *value = r[0] * inv[0][i] + r[1] * inv[1][i] + r[2] * inv[2][i];
     }
     s
-}
-
-fn sub(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
-    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
 }
 
 fn wrap(s: [f64; 3]) -> [f64; 3] {

@@ -100,6 +100,7 @@ use crate::art::{ArtConfig, ArtOutcome, ArtSeed, ArtSession, ArtStatus};
 use crate::band::Cell;
 use crate::error::SaddleError;
 use crate::minmode::PointSurface;
+use crate::vec3::{cross3 as cross, dot3};
 
 /// Relative energy change that ends the cover relaxation.
 const COVER_ETOL: f64 = 1e-9;
@@ -1497,10 +1498,6 @@ impl<S: PointSurface> PointSurface for Counted<'_, S> {
     }
 }
 
-fn dot3(a: [f64; 3], b: [f64; 3]) -> f64 {
-    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-}
-
 fn angle(a: [f64; 3], b: [f64; 3]) -> f64 {
     dot3(a, b).clamp(-1.0, 1.0).acos()
 }
@@ -1508,14 +1505,6 @@ fn angle(a: [f64; 3], b: [f64; 3]) -> f64 {
 fn unit(v: [f64; 3]) -> Option<[f64; 3]> {
     let n = dot3(v, v).sqrt();
     (n.is_finite() && n > 1e-12).then(|| [v[0] / n, v[1] / n, v[2] / n])
-}
-
-fn cross(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
-    [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ]
 }
 
 /// Covering radius of signed unit vectors on \(S^2\): the largest angle

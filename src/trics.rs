@@ -33,6 +33,7 @@ use ndarray::{Array1, Array2, ArrayView1};
 
 use crate::error::SaddleError;
 use crate::internal::{CartAxis, Rotation, Translation};
+use crate::vec3::{cross3 as cross, dot3 as dot, norm3 as norm, scale3 as scale, sub3 as sub};
 
 const DEFAULT_BOND_FACTOR: f64 = 1.35;
 const DEFAULT_RANK_TOLERANCE: f64 = 0.000_001;
@@ -1504,30 +1505,6 @@ fn atom(positions: ArrayView1<'_, f64>, index: usize) -> Result<[f64; 3], Saddle
         ));
     };
     Ok([x, y, z])
-}
-
-fn sub(left: [f64; 3], right: [f64; 3]) -> [f64; 3] {
-    [left[0] - right[0], left[1] - right[1], left[2] - right[2]]
-}
-
-fn dot(left: [f64; 3], right: [f64; 3]) -> f64 {
-    left[0] * right[0] + left[1] * right[1] + left[2] * right[2]
-}
-
-fn cross(left: [f64; 3], right: [f64; 3]) -> [f64; 3] {
-    [
-        left[1] * right[2] - left[2] * right[1],
-        left[2] * right[0] - left[0] * right[2],
-        left[0] * right[1] - left[1] * right[0],
-    ]
-}
-
-fn norm(vector: [f64; 3]) -> f64 {
-    dot(vector, vector).sqrt()
-}
-
-fn scale(vector: [f64; 3], factor: f64) -> [f64; 3] {
-    [vector[0] * factor, vector[1] * factor, vector[2] * factor]
 }
 
 fn distance(positions: ArrayView1<'_, f64>, left: usize, right: usize) -> Result<f64, SaddleError> {

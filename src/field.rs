@@ -17,6 +17,7 @@ use crate::cell_log::M3;
 use crate::elastic::{LocalField, StrainGradient};
 use crate::error::SaddleError;
 use crate::strain_rate::{ElasticDipole, Strain};
+use crate::vec3::{norm3 as length, sub3 as sub_vec};
 
 const PI: f64 = std::f64::consts::PI;
 
@@ -829,12 +830,4 @@ fn symmetrize(m: M3) -> M3 {
         }
     }
     out
-}
-
-fn length(r: [f64; 3]) -> f64 {
-    (r[0] * r[0] + r[1] * r[1] + r[2] * r[2]).sqrt()
-}
-
-fn sub_vec(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
-    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
 }

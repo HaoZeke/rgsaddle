@@ -1,0 +1,1 @@
+Three-component sums, products, norms and angles across the crate come from one set of helpers; results are unchanged to the bit.

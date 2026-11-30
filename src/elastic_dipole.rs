@@ -20,6 +20,7 @@
 
 use crate::error::SaddleError;
 use crate::strain_rate::{BOLTZMANN_EV_PER_K, ElasticDipole};
+use crate::vec3::{cross3 as cross, dot3 as dot};
 
 /// A fourth-rank Cartesian tensor, indexed `C[i][j][k][l]`.
 pub type Tensor4 = [[[[f64; 3]; 3]; 3]; 3];
@@ -789,18 +790,6 @@ fn normalized(vector: [f64; 3]) -> Result<[f64; 3], SaddleError> {
         ));
     }
     Ok([vector[0] / length, vector[1] / length, vector[2] / length])
-}
-
-fn dot(left: [f64; 3], right: [f64; 3]) -> f64 {
-    left[0] * right[0] + left[1] * right[1] + left[2] * right[2]
-}
-
-fn cross(left: [f64; 3], right: [f64; 3]) -> [f64; 3] {
-    [
-        left[1] * right[2] - left[2] * right[1],
-        left[2] * right[0] - left[0] * right[2],
-        left[0] * right[1] - left[1] * right[0],
-    ]
 }
 
 #[allow(clippy::needless_range_loop)]

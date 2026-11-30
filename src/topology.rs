@@ -62,6 +62,7 @@ use crate::covalent::{atomic_number, covalent_radius, element_symbol};
 use crate::eigensolve::exact_eigh;
 use crate::error::SaddleError;
 use crate::mic::Cell;
+use crate::vec3::{add3, cross3, dot3, norm3, scale3, sub3};
 
 /// Sella's cutoff on the singular values of the Wilson matrix: a value
 /// under one millionth counts as zero.
@@ -495,34 +496,6 @@ pub(crate) fn join_frame(x: ArrayView1<f64>, dummies: ArrayView1<f64>) -> Array1
         f[x.len() + i] = *v;
     }
     f
-}
-
-fn sub3(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
-    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
-}
-
-fn add3(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
-    [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
-}
-
-fn scale3(a: [f64; 3], s: f64) -> [f64; 3] {
-    [a[0] * s, a[1] * s, a[2] * s]
-}
-
-fn dot3(a: [f64; 3], b: [f64; 3]) -> f64 {
-    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-}
-
-fn cross3(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
-    [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ]
-}
-
-fn norm3(a: [f64; 3]) -> f64 {
-    dot3(a, a).sqrt()
 }
 
 fn unit3(a: [f64; 3]) -> [f64; 3] {
