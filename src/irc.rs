@@ -534,7 +534,7 @@ impl IrcSession {
             return;
         }
         let pred_reduction = g_norm * h;
-        if !(pred_reduction > 0.0) {
+        if pred_reduction.is_nan() || pred_reduction <= 0.0 {
             return;
         }
         let ratio = (e_k - e_pred) / pred_reduction;
