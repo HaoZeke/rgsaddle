@@ -118,7 +118,7 @@ impl ForceGate {
         }
         let mut acc = 0.0;
         for (component, sqrt_mass) in g.iter().zip(sqrt_masses.iter()) {
-            if !(sqrt_mass.is_finite() && *sqrt_mass > 0.0) || !component.is_finite() {
+            if !(sqrt_mass.is_finite() && *sqrt_mass > 0.0 && component.is_finite()) {
                 return f64::NAN;
             }
             let weighted = component / sqrt_mass;
