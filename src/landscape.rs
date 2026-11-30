@@ -822,7 +822,7 @@ fn sign_byte(sign: f64) -> i8 {
 
 fn stop_norm(gate: ForceGate) -> StopNorm {
     match gate {
-        ForceGate::L2Norm => StopNorm::Two,
+        ForceGate::L2Norm | ForceGate::MassWeightedL2 => StopNorm::Two,
         ForceGate::LinfNorm => StopNorm::Inf,
         ForceGate::MaxForceOnAtom => StopNorm::MaxAtom,
     }

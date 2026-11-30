@@ -70,6 +70,56 @@ pub struct RgsaddleIrcConfig {
     pub kind: i32,
     /// The direction.
     pub direction: i32,
+    /// Mass-weighted kick length. Read when `version.minor >= 74`. `<= 0` means `dx`.
+    pub kick: f64,
+    /// Adaptive Morokuma upper bound. Read when `version.minor >= 74`. `<= 0` means `dx`.
+    pub max_step: f64,
+    /// Adaptive Morokuma lower bound. Read when `version.minor >= 74`. `<= 0` means `dx`.
+    pub min_step: f64,
+    /// Lanczos finite-difference step for `rgsaddle_irc_create_from_surface`.
+    /// Read when `version.minor >= 74`. `<= 0` keeps the default `1e-3`.
+    pub dr: f64,
+    /// Lanczos Krylov dimension for `rgsaddle_irc_create_from_surface`.
+    /// Read when `version.minor >= 74`. `<= 0` keeps the default 12.
+    pub krylov_dim: i64,
+    /// `EigensolverKind` ordinal for `rgsaddle_irc_create_from_surface`.
+    /// Read when `version.minor >= 74`. `0` is Lanczos. An unknown ordinal
+    /// makes create return NULL.
+    pub eigen_kind: i32,
+}
+
+/// IRC lengths, the mass-weighted gate and the Lanczos controls arrived
+/// together. A caller that stamps an older minor keeps the prefix layout.
+const IRC_CONTROLS_MINOR: u32 = 74;
+
+fn irc_config_from(
+    cfg: &RgsaddleIrcConfig,
+    force_gate: crate::ForceGate,
+    kind: IrcKind,
+) -> Option<IrcConfig> {
+    let mut irc = IrcConfig::default()
+        .with_dx(cfg.dx)
+        .with_force_tol(cfg.force_tol)
+        .with_force_gate(force_gate)
+        .with_max_inner(cfg.max_inner.max(1) as usize)
+        .with_kind(kind);
+    if cfg.version.minor < IRC_CONTROLS_MINOR {
+        return Some(irc);
+    }
+    irc = irc
+        .with_kick(cfg.kick)
+        .with_max_step(cfg.max_step)
+        .with_min_step(cfg.min_step)
+        .with_adaptive(cfg.flags & super::RGSADDLE_IRC_ADAPTIVE != 0);
+    if cfg.dr > 0.0 {
+        irc = irc.with_dr(cfg.dr);
+    }
+    if cfg.krylov_dim > 0 {
+        irc = irc.with_krylov_dim(usize::try_from(cfg.krylov_dim).ok()?);
+    }
+    let ordinal = u8::try_from(cfg.eigen_kind).ok()?;
+    let eigen = rgmin::EigensolverKind::from_ordinal(ordinal)?;
+    Some(irc.with_eigen_kind(eigen))
 }
 
 #[repr(C)]
@@ -184,6 +234,7 @@ pub extern "C" fn rgsaddle_force_gate_name(gate: i32) -> *const c_char {
             crate::ForceGate::L2Norm => c"L2".as_ptr(),
             crate::ForceGate::LinfNorm => c"LINF".as_ptr(),
             crate::ForceGate::MaxForceOnAtom => c"MAX_ATOM".as_ptr(),
+            crate::ForceGate::MassWeightedL2 => c"MW_L2".as_ptr(),
         },
         None => std::ptr::null(),
     }
@@ -320,12 +371,9 @@ pub unsafe extern "C" fn rgsaddle_irc_create(
     let Some(kind) = irc_kind_of(cfg) else {
         return std::ptr::null_mut();
     };
-    let irc_cfg = IrcConfig::default()
-        .with_dx(cfg.dx)
-        .with_force_tol(cfg.force_tol)
-        .with_force_gate(force_gate)
-        .with_max_inner(cfg.max_inner.max(1) as usize)
-        .with_kind(kind);
+    let Some(irc_cfg) = irc_config_from(cfg, force_gate, kind) else {
+        return std::ptr::null_mut();
+    };
     let dir = if cfg.direction == 1 {
         IrcDirection::Reverse
     } else {
@@ -374,12 +422,9 @@ pub unsafe extern "C" fn rgsaddle_irc_create_from_surface(
     let Some(kind) = irc_kind_of(cfg) else {
         return std::ptr::null_mut();
     };
-    let irc_cfg = IrcConfig::default()
-        .with_dx(cfg.dx)
-        .with_force_tol(cfg.force_tol)
-        .with_force_gate(force_gate)
-        .with_max_inner(cfg.max_inner.max(1) as usize)
-        .with_kind(kind);
+    let Some(irc_cfg) = irc_config_from(cfg, force_gate, kind) else {
+        return std::ptr::null_mut();
+    };
     let dir = if cfg.direction == 1 {
         IrcDirection::Reverse
     } else {
@@ -467,6 +512,28 @@ pub unsafe extern "C" fn rgsaddle_irc_set_direction(
 }
 
 /// # Safety
+/// Live session or NULL. Does not move the geometry. A non-positive length
+/// means the requested `dx`. On the first step the kick is rebuilt.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn rgsaddle_irc_set_lengths(
+    session: *mut RgsaddleIrc,
+    kick: f64,
+    max_step: f64,
+    min_step: f64,
+    adaptive: i32,
+) -> i32 {
+    if session.is_null() {
+        return RGSADDLE_NULL_SESSION;
+    }
+    unsafe {
+        (*session)
+            .session
+            .set_lengths(kick, max_step, min_step, adaptive != 0)
+    };
+    RGSADDLE_OK
+}
+
+/// # Safety
 /// Live session or NULL.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rgsaddle_irc_reset(session: *mut RgsaddleIrc) -> i32 {
@@ -536,6 +603,12 @@ mod irc_abi_tests {
             max_inner: 10,
             kind: 1,
             direction: 0,
+            kick: 0.0,
+            max_step: 0.0,
+            min_step: 0.0,
+            dr: 0.0,
+            krylov_dim: 0,
+            eigen_kind: 0,
         };
         let sess = unsafe {
             rgsaddle_irc_create(
@@ -588,6 +661,12 @@ mod irc_abi_tests {
             max_inner: 10,
             kind: 0,
             direction: 0,
+            kick: 0.0,
+            max_step: 0.0,
+            min_step: 0.0,
+            dr: 0.0,
+            krylov_dim: 0,
+            eigen_kind: 0,
         };
         let sess = unsafe {
             rgsaddle_irc_create(&cfg, 2, saddle.as_ptr(), masses.as_ptr(), mode.as_ptr())
@@ -646,6 +725,12 @@ mod irc_abi_tests {
             max_inner: 10,
             kind,
             direction: 0,
+            kick: 0.0,
+            max_step: 0.0,
+            min_step: 0.0,
+            dr: 0.0,
+            krylov_dim: 0,
+            eigen_kind: 0,
         };
         let saddle = [0.0; 6];
         let sess = unsafe {
@@ -745,6 +830,12 @@ mod irc_abi_tests {
                 max_inner: 10,
                 kind: 7,
                 direction: 0,
+                kick: 0.0,
+                max_step: 0.0,
+                min_step: 0.0,
+                dr: 0.0,
+                krylov_dim: 0,
+                eigen_kind: 0,
             };
             let saddle = [0.0; 6];
             unsafe {

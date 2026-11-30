@@ -28,7 +28,7 @@ extern "C" {
 #endif
 
 #define RGSADDLE_ABI_MAJOR 1u
-#define RGSADDLE_ABI_MINOR 73u
+#define RGSADDLE_ABI_MINOR 74u
 
 /**
  * Band config flags bit 0. When set, each evaluation calls the surface
@@ -1066,7 +1066,9 @@ void rgsaddle_index1_free(RgsaddleIndex1 *session);
 typedef enum {
   RGSADDLE_FORCE_L2 = 0,
   RGSADDLE_FORCE_LINF = 1,
-  RGSADDLE_FORCE_MAX_ATOM = 2
+  RGSADDLE_FORCE_MAX_ATOM = 2,
+  /** ||M^{-1/2} g||_2. IRC sessions apply the mass metric. value() without one is the Cartesian L2. */
+  RGSADDLE_FORCE_MW_L2 = 3
 } rgsaddle_force_gate_t;
 const char *rgsaddle_force_gate_name(rgsaddle_force_gate_t gate);
 
@@ -1160,6 +1162,9 @@ typedef enum {
   RGSADDLE_IRC_REVERSE = 1
 } rgsaddle_irc_dir_t;
 
+/** IRC flags bit 0, ABI minor 74. Morokuma grows dx by 1.2 only above ratio 0.75 and halves it only below 0.25. */
+#define RGSADDLE_IRC_ADAPTIVE (1ull << 0)
+
 typedef struct RgsaddleIrc RgsaddleIrc;
 
 typedef struct {
@@ -1172,6 +1177,21 @@ typedef struct {
   int64_t max_inner;
   int32_t kind;      /**< rgsaddle_irc_kind_t */
   int32_t direction; /**< rgsaddle_irc_dir_t */
+  /**
+   * Read only when version.minor >= 74. A caller that stamps an older
+   * minor keeps this prefix and the library does not read past direction.
+   * kick <= 0 means dx. max_step and min_step <= 0 mean dx. dr <= 0 keeps
+   * 1e-3 and krylov_dim <= 0 keeps 12, both for create_from_surface.
+   * eigen_kind is an EigensolverKind ordinal (0 is Lanczos); an unknown
+   * ordinal makes create return NULL. RGSADDLE_IRC_ADAPTIVE selects the
+   * adaptive Morokuma length.
+   */
+  double kick;
+  double max_step;
+  double min_step;
+  double dr;
+  int64_t krylov_dim;
+  int32_t eigen_kind;
 } rgsaddle_irc_config_t;
 
 /**
@@ -1194,6 +1214,14 @@ rgsaddle_status_t rgsaddle_irc_step(RgsaddleIrc *session, rgsaddle_surface_fn su
                       void *user, rgsaddle_report_t *out);
 rgsaddle_status_t rgsaddle_irc_position(const RgsaddleIrc *session, double *out);
 rgsaddle_status_t rgsaddle_irc_set_direction(RgsaddleIrc *session, int32_t direction);
+/**
+ * Set the kick and the adaptive Morokuma bounds. Does not move the geometry.
+ * A non-positive length means the requested dx. On the first step the kick
+ * is rebuilt. adaptive is nonzero for the 1.2 / 0.5 length update.
+ */
+rgsaddle_status_t rgsaddle_irc_set_lengths(RgsaddleIrc *session, double kick,
+                                           double max_step, double min_step,
+                                           int32_t adaptive);
 rgsaddle_status_t rgsaddle_irc_reset(RgsaddleIrc *session);
 void rgsaddle_irc_free(RgsaddleIrc *session);
 

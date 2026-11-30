@@ -22,7 +22,12 @@ from rgsaddle import (
 
 # member name -> discriminant, in declaration order.
 TABLE: dict[type[enum.IntEnum], list[tuple[str, int]]] = {
-    ForceGate: [("L2_NORM", 0), ("LINF_NORM", 1), ("MAX_FORCE_ON_ATOM", 2)],
+    ForceGate: [
+        ("L2_NORM", 0),
+        ("LINF_NORM", 1),
+        ("MAX_FORCE_ON_ATOM", 2),
+        ("MASS_WEIGHTED_L2", 3),
+    ],
     HessUpdate: [("BFGS", 0), ("TS_BFGS", 1)],
     IrcKind: [("GS2", 0), ("MOROKUMA", 1), ("SELLA_SPHERE", 2)],
     MinModeKind: [("DIMER", 0), ("LANCZOS", 1)],
@@ -55,6 +60,7 @@ def test_header_constants_match_the_int_enums() -> None:
     assert int(ForceGate.L2_NORM) == _core.RGSADDLE_FORCE_L2
     assert int(ForceGate.LINF_NORM) == _core.RGSADDLE_FORCE_LINF
     assert int(ForceGate.MAX_FORCE_ON_ATOM) == _core.RGSADDLE_FORCE_MAX_ATOM
+    assert int(ForceGate.MASS_WEIGHTED_L2) == _core.RGSADDLE_FORCE_MW_L2
     assert int(MinModeKind.DIMER) == _core.RGSADDLE_MINMODE_DIMER
     assert int(MinModeKind.LANCZOS) == _core.RGSADDLE_MINMODE_LANCZOS
     assert int(IrcKind.GS2) == _core.RGSADDLE_IRC_GS2

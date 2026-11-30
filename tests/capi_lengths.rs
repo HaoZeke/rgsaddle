@@ -228,6 +228,12 @@ fn irc_config() -> RgsaddleIrcConfig {
         max_inner: 1,
         kind: 0,
         direction: 0,
+        kick: 0.0,
+        max_step: 0.0,
+        min_step: 0.0,
+        dr: 0.0,
+        krylov_dim: 0,
+        eigen_kind: 0,
     }
 }
 

@@ -127,6 +127,19 @@ pub struct IrcConfig {
     pub eigen_kind: EigensolverKind,
     /// How an outer increment is formed; [`IrcKind::SellaSphere`] is the default.
     pub kind: IrcKind,
+    /// Mass-weighted kick length. `<= 0` means [`Self::dx`]. The corrector
+    /// length stays [`Self::dx`], so the launch step and `h` can differ.
+    pub kick: f64,
+    /// Upper bound for an adaptive Morokuma length. `<= 0` means [`Self::dx`].
+    pub max_step: f64,
+    /// Lower bound for an adaptive Morokuma length. `<= 0` means [`Self::dx`].
+    pub min_step: f64,
+    /// After a Morokuma corrector, grow `dx` by 1.2 when the quadratic model
+    /// overestimates the drop by less than a quarter (`ratio > 0.75`), and
+    /// halve it when the model is worse than `ratio < 0.25`. The next
+    /// corrector uses the updated length. The kick and [`Self::dx`]'s
+    /// requested value (`dx_target`) stay put.
+    pub adaptive: bool,
 }
 
 with_setters!(IrcConfig {
@@ -138,6 +151,10 @@ with_setters!(IrcConfig {
     with_krylov_dim => krylov_dim: val usize,
     with_eigen_kind => eigen_kind: val EigensolverKind,
     with_kind => kind: val IrcKind,
+    with_kick => kick: val f64,
+    with_max_step => max_step: val f64,
+    with_min_step => min_step: val f64,
+    with_adaptive => adaptive: val bool,
 });
 
 impl Default for IrcConfig {
@@ -151,6 +168,10 @@ impl Default for IrcConfig {
             krylov_dim: 12,
             eigen_kind: EigensolverKind::Lanczos,
             kind: IrcKind::SellaSphere,
+            kick: 0.0,
+            max_step: 0.0,
+            min_step: 0.0,
+            adaptive: false,
         }
     }
 }
@@ -251,6 +272,12 @@ pub struct IrcSession {
     /// `config.dx`; each later outer step without one doubles it back
     /// up to this value.
     dx_target: f64,
+    /// Kick length in the session metric. Independent of [`IrcConfig::dx`].
+    kick: f64,
+    max_step: f64,
+    min_step: f64,
+    adaptive: bool,
+    direction: IrcDirection,
     first: bool,
     arc: f64,
     last_step: Option<Array1<f64>>,
@@ -340,6 +367,22 @@ impl IrcSession {
             ));
         }
         let sqrtm = metric.sqrt_vector();
+        let kick = if config.kick > 0.0 {
+            config.kick
+        } else {
+            config.dx
+        };
+        let max_step = if config.max_step > 0.0 {
+            config.max_step
+        } else {
+            config.dx
+        };
+        let min_step = if config.min_step > 0.0 {
+            config.min_step
+        } else {
+            config.dx
+        };
+        let adaptive = config.adaptive;
         let mut session = Self {
             dx_target: config.dx,
             config,
@@ -351,6 +394,11 @@ impl IrcSession {
             mode,
             hess: BfgsModel::identity(dimension),
             hess_pairs: 0,
+            kick,
+            max_step,
+            min_step,
+            adaptive,
+            direction,
             first: true,
             arc: 0.0,
             last_step: None,
@@ -434,6 +482,7 @@ impl IrcSession {
     /// Restore the saddle, the requested `dx` and an empty model, and set the kick for
     /// `direction`. The arc length restarts at zero.
     pub fn set_direction(&mut self, direction: IrcDirection) {
+        self.direction = direction;
         self.config.dx = self.dx_target;
         self.x = self.x_saddle.clone();
         self.d1 = self
@@ -455,7 +504,7 @@ impl IrcSession {
         if n <= 1e-16 {
             return Ok(Array1::zeros(self.mode.len()));
         }
-        let scaled = mw.mapv(|component| self.config.dx * (component / n));
+        let scaled = mw.mapv(|component| self.kick * (component / n));
         let mut v0ts = self.metric.divide_sqrt(scaled.view())?;
         // Sella: first nonzero of v0ts is positive, then reverse is -v0ts.
         if let Some(&v) = v0ts.iter().find(|v| v.abs() > 1e-16)
@@ -467,6 +516,58 @@ impl IrcSession {
             IrcDirection::Forward => v0ts,
             IrcDirection::Reverse => v0ts.mapv(|c| -c),
         })
+    }
+
+    /// The gate scalar. [`ForceGate::MassWeightedL2`] uses this session's
+    /// square-root masses; the other gates do not.
+    fn force_scalar(&self, g: ArrayView1<f64>) -> f64 {
+        self.config
+            .force_gate
+            .value_with_sqrt_masses(g, self.sqrtm.view())
+    }
+
+    /// Grow or shrink the next Morokuma length. `h` is the length this
+    /// corrector already used. `pred_reduction = |g_mw| * h` and
+    /// `actual = e_k - e_pred` are the gpr_optim Extended ratio.
+    fn adapt_morokuma_length(&mut self, h: f64, g_norm: f64, e_k: f64, e_pred: f64) {
+        if !self.adaptive {
+            return;
+        }
+        let pred_reduction = g_norm * h;
+        if pred_reduction.is_nan() || pred_reduction <= 0.0 {
+            return;
+        }
+        let ratio = (e_k - e_pred) / pred_reduction;
+        if ratio > 0.75 {
+            self.config.dx = (1.2 * h).min(self.max_step);
+        } else if ratio < 0.25 {
+            self.config.dx = (0.5 * h).max(self.min_step);
+        }
+    }
+
+    /// Set the kick and the adaptive Morokuma bounds without moving the geometry.
+    ///
+    /// A non-positive length means the requested `dx`. On the first step the
+    /// kick vector is rebuilt, so a caller can correct the launch length
+    /// before any surface evaluation.
+    pub fn set_lengths(&mut self, kick: f64, max_step: f64, min_step: f64, adaptive: bool) {
+        self.kick = if kick > 0.0 { kick } else { self.dx_target };
+        self.max_step = if max_step > 0.0 {
+            max_step
+        } else {
+            self.dx_target
+        };
+        self.min_step = if min_step > 0.0 {
+            min_step
+        } else {
+            self.dx_target
+        };
+        self.adaptive = adaptive;
+        if self.first {
+            self.d1 = self
+                .kick_vector(self.direction)
+                .expect("saddle mode matches the mass metric");
+        }
     }
 
     /// Radius of the inner sphere, `dx / 2` about the [`IrcKind::Gs2`] pivot.
@@ -622,7 +723,7 @@ impl IrcSession {
         if !kicked && self.config.kind == IrcKind::Gs2 {
             self.d1 = self.pivot_offset(&g0)?;
         }
-        let max_force0 = self.config.force_gate.value(g0.view());
+        let max_force0 = self.force_scalar(g0.view());
         let fmax_inner = self.config.force_tol.min(0.01);
         let mut inner_steps = 0;
         let mut energy = energy0;
@@ -699,7 +800,7 @@ impl IrcSession {
             let y_mw = self.metric.divide_sqrt(y.view())?;
             self.update_model(&s_mw, &y_mw);
             g = ev.1;
-            max_force = self.config.force_gate.value(g.view());
+            max_force = self.force_scalar(g.view());
             let g_path = self.path_force(&g)?;
             let fmax_path = nrminf(g_path.view());
             let bound = self.trust().on_bound(&Array1::zeros(s.len()), 1e-8);
@@ -753,7 +854,7 @@ impl IrcSession {
         if !g0.iter().all(|v| v.is_finite()) {
             return Err(SaddleError::NonFinite("irc gradient"));
         }
-        let max_force0 = self.config.force_gate.value(g0.view());
+        let max_force0 = self.force_scalar(g0.view());
         if !kicked && max_force0 <= self.config.force_tol {
             return Ok(IrcReport {
                 energy: energy0,
@@ -763,11 +864,11 @@ impl IrcSession {
                 at_minimum: true,
             });
         }
-        // Averaged-gradient corrector can keep pointing downhill
-        // after the well is passed. A force flip against the last
-        // accepted step past the 8-dx window is that overshoot;
-        // |g| has often already grown on the far wall. The 8-dx
-        // gate keeps the kick and the first downhill steps alive.
+        // A flip against the last accepted step, past the 8-dx window, is
+        // an overshoot onto the far wall: keep the last downhill geometry.
+        // With adaptive lengths a flip whose restored force is still above
+        // the tolerance is the length shrinking back toward the basin, so
+        // the predictor-corrector continues instead.
         if !kicked
             && self.arc > 8.0 * self.config.dx
             && let Some(prev) = &self.last_outer
@@ -775,18 +876,20 @@ impl IrcSession {
             let mut force = g0.clone();
             force.mapv_inplace(|v| -v);
             if dot(prev.view(), force.view()) < 0.0 {
-                // Current point is already on the far wall. Keep
-                // the last downhill geometry.
-                axpy(-1.0, prev.view(), &mut self.x);
-                let (energy, g) = surface.eval(self.x.view())?;
-                let max_force = self.config.force_gate.value(g.view());
-                return Ok(IrcReport {
-                    energy,
-                    max_force,
-                    arc: self.arc,
-                    inner_steps: 0,
-                    at_minimum: true,
-                });
+                let mut reverted = self.x.clone();
+                axpy(-1.0, prev.view(), &mut reverted);
+                let (energy, g) = surface.eval(reverted.view())?;
+                let max_force = self.force_scalar(g.view());
+                if !self.adaptive || max_force <= self.config.force_tol {
+                    self.x = reverted;
+                    return Ok(IrcReport {
+                        energy,
+                        max_force,
+                        arc: self.arc,
+                        inner_steps: 0,
+                        at_minimum: true,
+                    });
+                }
             }
         }
 
@@ -836,27 +939,19 @@ impl IrcSession {
             *slot = dmw;
         }
         let s = self.metric.divide_sqrt(weighted_step.view())?;
-        if let Some(prev) = &self.last_outer
-            && self.arc > 8.0 * h
-            && dot(prev.view(), s.view()) < 0.0
-        {
-            return Ok(IrcReport {
-                energy: energy0,
-                max_force: max_force0,
-                arc: self.arc,
-                inner_steps: 1,
-                at_minimum: true,
-            });
-        }
+        // A backward corrector stays while the force is above the
+        // tolerance. Declaring that point a minimum stops the path short
+        // of the basin the length update is still walking toward.
         axpy(1.0, s.view(), &mut self.x);
         let ev = surface.eval(self.x.view())?;
         if !ev.1.iter().all(|v| v.is_finite()) {
             return Err(SaddleError::NonFinite("irc gradient"));
         }
-        let max_force = self.config.force_gate.value(ev.1.view());
+        let max_force = self.force_scalar(ev.1.view());
         self.last_outer = Some(s);
         self.d1.fill(0.0);
         self.arc += dx_mw_n2.sqrt();
+        self.adapt_morokuma_length(h, gn, energy0, ev_pred.0);
         Ok(IrcReport {
             energy: ev.0,
             max_force,
@@ -1222,6 +1317,198 @@ mod tests {
             (r - dx).abs() < 1e-8,
             "Morokuma ||dx||_M={r} h={dx} from {kicked:?} to {x2:?} kick-from {x0:?}"
         );
+    }
+
+    /// E = -0.5 x^2 along the first coordinate. Records every evaluated x0.
+    struct Concave {
+        seen: std::sync::Mutex<Vec<f64>>,
+    }
+
+    impl PointSurface for Concave {
+        fn eval(&self, x: ArrayView1<f64>) -> Result<(f64, Array1<f64>), SaddleError> {
+            self.seen.lock().expect("concave log").push(x[0]);
+            let mut g = Array1::zeros(x.len());
+            g[0] = -x[0];
+            for i in 1..x.len() {
+                g[i] = x[i];
+            }
+            let mut energy = -0.5 * x[0] * x[0];
+            for i in 1..x.len() {
+                energy += 0.5 * x[i] * x[i];
+            }
+            Ok((energy, g))
+        }
+    }
+
+    fn morokuma_session(dx: f64, kick: f64, adaptive: bool, masses: Array1<f64>) -> IrcSession {
+        let mut mode = Array1::zeros(3 * masses.len());
+        mode[0] = 1.0;
+        IrcSession::new(
+            IrcConfig::default()
+                .with_dx(dx)
+                .with_kick(kick)
+                .with_max_step(0.3)
+                .with_min_step(0.01)
+                .with_adaptive(adaptive)
+                .with_force_tol(1e-12)
+                .with_force_gate(crate::ForceGate::MassWeightedL2)
+                .with_kind(IrcKind::Morokuma),
+            Array1::zeros(mode.len()),
+            masses,
+            mode,
+            IrcDirection::Forward,
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn morokuma_kick_is_independent_of_the_corrector_length() {
+        let mut irc = morokuma_session(0.1, 0.04, false, Array1::from(vec![1.0, 1.0]));
+        let surface = Concave {
+            seen: std::sync::Mutex::new(Vec::new()),
+        };
+        irc.step(&surface).unwrap();
+        let seen = surface.seen.lock().expect("kick log");
+        assert!(
+            (seen[0] - 0.04).abs() < 1e-12,
+            "first sample is the kick, got {seen:?}"
+        );
+        assert!((irc.position()[0] - 0.14).abs() < 1e-8);
+    }
+
+    #[test]
+    fn morokuma_adaptive_grows_on_a_concave_coordinate() {
+        let mut irc = morokuma_session(0.1, 0.1, true, Array1::ones(2));
+        let surface = Concave {
+            seen: std::sync::Mutex::new(Vec::new()),
+        };
+        for _ in 0..6 {
+            irc.step(&surface).unwrap();
+        }
+        let firsts: Vec<f64> = {
+            let seen = surface.seen.lock().expect("adaptive log");
+            seen.iter().step_by(3).copied().collect()
+        };
+        let expect = [0.1, 0.2, 0.32, 0.464, 0.6368, 0.84416];
+        assert_eq!(firsts.len(), expect.len(), "{firsts:?}");
+        for (got, want) in firsts.iter().zip(expect) {
+            assert!((got - want).abs() < 1e-12, "samples {firsts:?}");
+        }
+        irc.set_direction(IrcDirection::Forward);
+        irc.step(&surface).unwrap();
+        let seen = surface.seen.lock().expect("reset log");
+        let restarted = seen[seen.len() - 3];
+        assert!(
+            (restarted - 0.1).abs() < 1e-12,
+            "set_direction keeps the kick, got {restarted}"
+        );
+        assert!(
+            (irc.position()[0] - 0.2).abs() < 1e-8,
+            "set_direction restores the requested corrector length, got {}",
+            irc.position()[0]
+        );
+    }
+
+    /// E = -0.5 x^2 + 0.5 x^4. Minima at ±1/sqrt(2). A reversal that
+    /// stops above the force tolerance never reaches them.
+    struct QuarticWell;
+
+    impl PointSurface for QuarticWell {
+        fn eval(&self, x: ArrayView1<f64>) -> Result<(f64, Array1<f64>), SaddleError> {
+            let x0 = x[0];
+            let mut g = Array1::zeros(x.len());
+            g[0] = -x0 + 2.0 * x0 * x0 * x0;
+            let mut energy = -0.5 * x0 * x0 + 0.5 * x0 * x0 * x0 * x0;
+            for i in 1..x.len() {
+                g[i] = x[i];
+                energy += 0.5 * x[i] * x[i];
+            }
+            Ok((energy, g))
+        }
+    }
+
+    fn quartic_session(adaptive: bool) -> IrcSession {
+        let mut mode = Array1::zeros(3);
+        mode[0] = 1.0;
+        IrcSession::new(
+            IrcConfig::default()
+                .with_dx(0.1)
+                .with_kick(0.1)
+                .with_max_step(0.2)
+                .with_min_step(0.01)
+                .with_adaptive(adaptive)
+                .with_force_tol(0.05)
+                .with_force_gate(crate::ForceGate::MassWeightedL2)
+                .with_kind(IrcKind::Morokuma),
+            Array1::zeros(3),
+            Array1::ones(1),
+            mode,
+            IrcDirection::Forward,
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn morokuma_reaches_the_quartic_double_well() {
+        for adaptive in [false, true] {
+            let mut irc = quartic_session(adaptive);
+            let mut report = irc.step(&QuarticWell).unwrap();
+            for _ in 0..40 {
+                if report.at_minimum {
+                    break;
+                }
+                report = irc.step(&QuarticWell).unwrap();
+            }
+            let x = irc.position()[0];
+            assert!(report.at_minimum, "adaptive={adaptive} x={x}");
+            assert!(
+                report.max_force <= 0.05,
+                "adaptive={adaptive} force {} at {x}",
+                report.max_force
+            );
+            let expect = if adaptive { 0.7192 } else { 0.7 };
+            assert!(
+                (x - expect).abs() < 1e-8,
+                "adaptive={adaptive} x={x} expect={expect}"
+            );
+        }
+    }
+
+    #[test]
+    fn morokuma_mass_weighted_gate_stops_when_cartesian_l2_does_not() {
+        let masses = Array1::from(vec![100.0, 1.0]);
+        let mut mode = Array1::zeros(6);
+        mode[0] = 1.0;
+        let config = IrcConfig::default()
+            .with_dx(0.1)
+            .with_kick(0.1)
+            .with_force_tol(0.005)
+            .with_kind(IrcKind::Morokuma);
+        let mut weighted = IrcSession::new(
+            config
+                .clone()
+                .with_force_gate(crate::ForceGate::MassWeightedL2),
+            Array1::zeros(6),
+            masses.clone(),
+            mode.clone(),
+            IrcDirection::Forward,
+        )
+        .unwrap();
+        let mut cartesian = IrcSession::new(
+            config.with_force_gate(crate::ForceGate::L2Norm),
+            Array1::zeros(6),
+            masses,
+            mode,
+            IrcDirection::Forward,
+        )
+        .unwrap();
+        let surface = Concave {
+            seen: std::sync::Mutex::new(Vec::new()),
+        };
+        assert!(!weighted.step(&surface).unwrap().at_minimum);
+        assert!(weighted.step(&surface).unwrap().at_minimum);
+        assert!(!cartesian.step(&surface).unwrap().at_minimum);
+        assert!(!cartesian.step(&surface).unwrap().at_minimum);
     }
 
     #[test]

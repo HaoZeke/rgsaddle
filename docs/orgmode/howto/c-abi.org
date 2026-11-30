@@ -1,7 +1,7 @@
 #+TITLE: Use the C and C++ interfaces
 #+OPTIONS: toc:nil num:nil
 
-~include/rgsaddle.h~ declares the C application binary interface (ABI), major 1, minor 73. It preserves the main band, minimum-mode and index-1 layouts and adds intrinsic reaction coordinate (IRC), Sella, constraint and geometry controls. Include this header rather than duplicating its structures. Check ~rgsaddle_abi_stamp~ before constructing a session. A meson project takes the headers from the top-level ~meson.build~; see @@rst::doc:`the meson how-to <meson>`@@.
+~include/rgsaddle.h~ declares the C application binary interface (ABI), major 1, minor 74. It preserves the main band, minimum-mode and index-1 layouts and adds intrinsic reaction coordinate (IRC), Sella, constraint and geometry controls. Include this header rather than duplicating its structures. Check ~rgsaddle_abi_stamp~ before constructing a session. A meson project takes the headers from the top-level ~meson.build~; see @@rst::doc:`the meson how-to <meson>`@@.
 
 A surface callback returns ~rgsaddle_status_t~ and receives one ~rgsaddle_surface_request_t~. Positions and gradients are image-major Cartesian triples. The host supplies the energy and gradient arrays for every requested image; the library performs no Message Passing Interface (MPI) communication.
 From ABI minor 42, ~RGSADDLE_NOT_EQUILIBRATED~ and ~RGSADDLE_INSUFFICIENT_EFFECTIVE_SAMPLES~ report constrained-ensemble tails that fail the drift or effective-sample guards.
@@ -88,6 +88,8 @@ A config whose version minor is 34 or older runs the sphere about the last point
 Minor 34 is the curvature probe and leaves IRC kinds unchanged.
 From minor 35, create returns NULL on a kind other than 0, 1 and 2.
 The C++ helper ~irc_config~ selects ~RGSADDLE_IRC_SELLA_SPHERE~.
+
+From ABI minor 74, ~rgsaddle_irc_config_t~ grows after ~direction~. A caller that stamps an older minor keeps the prefix and the library does not read the new fields. ~kick~ is the launch length (~<= 0~ means ~dx~). ~RGSADDLE_IRC_ADAPTIVE~ grows the next Morokuma length by 1.2 only when the model ratio is above 0.75 and halves it only when the ratio is below 0.25. A ratio from 0.25 through 0.75 leaves the length unchanged, and the updated length stays between ~min_step~ and ~max_step~. ~rgsaddle_irc_set_lengths~ sets the same controls on a live session and rebuilds the kick while the session is still on its first step. ~RGSADDLE_FORCE_MW_L2~ is ~||M^{-1/2} g||_2~ for an IRC session. ~dr~, ~krylov_dim~ and ~eigen_kind~ are the Lanczos controls of ~rgsaddle_irc_create_from_surface~ (~dr <= 0~ keeps 1e-3, ~krylov_dim <= 0~ keeps 12, ~eigen_kind~ 0 is Lanczos). An unknown ~eigen_kind~ makes create return NULL. The launch mode is still the lowest mode.
 
 ~include/rgsaddle/session.hpp~ provides the C++ owning wrappers. ~Band~, ~MinMode~ and ~Irc~ release their opaque handles automatically and translate failing statuses into exceptions. ~tests/c/main_abi_contract.h~ checks the retained main layouts and signatures; the C and C++ smoke executables exercise the official header and library together.
 

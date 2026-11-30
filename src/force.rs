@@ -1,7 +1,10 @@
-//! Closed force-gate enum. Same three norms as eOn / gpr_optim
+//! Closed force-gate enum. The first three norms match eOn / gpr_optim
 //! `ConvergenceForceNorm` (`l2Norm`, `linfNorm`, `maxForceOnAtom`).
+//! [`ForceGate::MassWeightedL2`] is `||M^{-1/2} g||_2` for a session that
+//! carries a mass metric. [`ForceGate::value`] has no metric, so that gate
+//! falls back to the Cartesian L2 there; IRC uses
+//! [`ForceGate::value_with_sqrt_masses`].
 //!
-//! The host picks one. Sessions do not invent a fourth scalar.
 //! The Python package exposes these discriminants as `ForceGate`.
 //!
 //! The gate compares against a force tolerance in the energy-over-length
@@ -20,7 +23,8 @@ use rgmin::vecops::{nrm2, nrminf};
 ///
 /// Discriminant matches `gprd_params.capnp` `ConvergenceForceNorm`
 /// and `rgsaddle_force_gate_t` on the C wire. Python names match
-/// eOn / gpr (`L2_NORM`, `LINF_NORM`, `MAX_FORCE_ON_ATOM`).
+/// eOn / gpr (`L2_NORM`, `LINF_NORM`, `MAX_FORCE_ON_ATOM`), plus
+/// `MASS_WEIGHTED_L2` for the mass-metric norm.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 #[repr(C)]
 pub enum ForceGate {
@@ -33,17 +37,23 @@ pub enum ForceGate {
     /// Baker production gate (`max_force_on_atom`). It is the default.
     #[default]
     MaxForceOnAtom = 2,
+    /// `||M^{-1/2} g||_2`. [`Self::value`] has no masses and returns the
+    /// Cartesian L2. A session with per-coordinate `sqrt(m)` uses
+    /// [`Self::value_with_sqrt_masses`].
+    MassWeightedL2 = 3,
 }
 
 impl ForceGate {
     /// Closed C / Cap'n Proto ordinal: `0` is [`ForceGate::L2Norm`], `1` is
-    /// [`ForceGate::LinfNorm`] and `2` is [`ForceGate::MaxForceOnAtom`].
+    /// [`ForceGate::LinfNorm`], `2` is [`ForceGate::MaxForceOnAtom`] and
+    /// `3` is [`ForceGate::MassWeightedL2`].
     /// Any other value, negative ones included, returns `None`.
     pub fn try_from_abi(v: i32) -> Option<Self> {
         match v {
             0 => Some(Self::L2Norm),
             1 => Some(Self::LinfNorm),
             2 => Some(Self::MaxForceOnAtom),
+            3 => Some(Self::MassWeightedL2),
             _ => None,
         }
     }
@@ -54,12 +64,13 @@ impl ForceGate {
     }
 
     /// Static C name, for bindings and `rgsaddle_force_gate_name`:
-    /// `"L2"`, `"LINF"` or `"MAX_ATOM"`.
+    /// `"L2"`, `"LINF"`, `"MAX_ATOM"` or `"MW_L2"`.
     pub const fn name(self) -> &'static str {
         match self {
             Self::L2Norm => "L2",
             Self::LinfNorm => "LINF",
             Self::MaxForceOnAtom => "MAX_ATOM",
+            Self::MassWeightedL2 => "MW_L2",
         }
     }
 
@@ -89,10 +100,31 @@ impl ForceGate {
     /// ```
     pub fn value(self, g: ArrayView1<f64>) -> f64 {
         match self {
-            Self::L2Norm => nrm2(g),
+            Self::L2Norm | Self::MassWeightedL2 => nrm2(g),
             Self::LinfNorm => nrminf(g),
             Self::MaxForceOnAtom => max_force_on_atom(g),
         }
+    }
+
+    /// [`Self::MassWeightedL2`] is `||g_i / sqrt_masses_i||_2`. Every other
+    /// gate ignores `sqrt_masses` and returns [`Self::value`]. A length
+    /// mismatch or a non-positive mass entry is NaN.
+    pub fn value_with_sqrt_masses(self, g: ArrayView1<f64>, sqrt_masses: ArrayView1<f64>) -> f64 {
+        if self != Self::MassWeightedL2 {
+            return self.value(g);
+        }
+        if g.len() != sqrt_masses.len() {
+            return f64::NAN;
+        }
+        let mut acc = 0.0;
+        for (component, sqrt_mass) in g.iter().zip(sqrt_masses.iter()) {
+            if !(sqrt_mass.is_finite() && *sqrt_mass > 0.0 && component.is_finite()) {
+                return f64::NAN;
+            }
+            let weighted = component / sqrt_mass;
+            acc += weighted * weighted;
+        }
+        acc.sqrt()
     }
 }
 
@@ -135,8 +167,22 @@ mod tests {
         assert!(linf < 1e-3);
         assert!((l2 - atom).abs() < 1e-14);
         assert_eq!(ForceGate::try_from_abi(2), Some(ForceGate::MaxForceOnAtom));
+        assert_eq!(ForceGate::try_from_abi(3), Some(ForceGate::MassWeightedL2));
+        assert_eq!(ForceGate::MassWeightedL2.to_abi(), 3);
+        assert_eq!(ForceGate::MassWeightedL2.name(), "MW_L2");
         assert_eq!(ForceGate::LinfNorm.to_abi(), 1);
         assert_eq!(ForceGate::try_from_abi(99), None);
+        let sqrt_m = array![2.0, 2.0, 2.0];
+        let heavy = array![2.0, 0.0, 0.0];
+        assert!(
+            (ForceGate::MassWeightedL2.value_with_sqrt_masses(heavy.view(), sqrt_m.view()) - 1.0)
+                .abs()
+                < 1e-15
+        );
+        assert!(
+            (ForceGate::L2Norm.value_with_sqrt_masses(heavy.view(), sqrt_m.view()) - 2.0).abs()
+                < 1e-15
+        );
     }
 
     #[test]
