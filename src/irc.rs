@@ -864,11 +864,11 @@ impl IrcSession {
                 at_minimum: true,
             });
         }
-        // A flip against the last accepted step, past the 8-dx window,
-        // is an overshoot onto the far wall only when the restored
-        // geometry is already inside the force tolerance. A flip whose
-        // force is still large is the length shrinking back toward the
-        // basin, so the predictor-corrector continues.
+        // A flip against the last accepted step, past the 8-dx window, is
+        // an overshoot onto the far wall: keep the last downhill geometry.
+        // With adaptive lengths a flip whose restored force is still above
+        // the tolerance is the length shrinking back toward the basin, so
+        // the predictor-corrector continues instead.
         if !kicked
             && self.arc > 8.0 * self.config.dx
             && let Some(prev) = &self.last_outer
@@ -880,7 +880,7 @@ impl IrcSession {
                 axpy(-1.0, prev.view(), &mut reverted);
                 let (energy, g) = surface.eval(reverted.view())?;
                 let max_force = self.force_scalar(g.view());
-                if max_force <= self.config.force_tol {
+                if !self.adaptive || max_force <= self.config.force_tol {
                     self.x = reverted;
                     return Ok(IrcReport {
                         energy,
