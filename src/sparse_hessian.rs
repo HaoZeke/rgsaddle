@@ -1905,22 +1905,7 @@ fn reorthogonalise(w: &mut Array1<f64>, basis: &[Array1<f64>]) -> f64 {
 }
 
 fn orthogonal_direction(basis: &[Array1<f64>], n: usize) -> Option<Array1<f64>> {
-    for seed in 0..n {
-        let mut w = Array1::zeros(n);
-        w[seed] = 1.0;
-        for _pass in 0..2 {
-            for q in basis {
-                let c = fixed_dot(w.view(), q.view());
-                axpy(-c, q.view(), &mut w);
-            }
-        }
-        let norm = fixed_dot(w.view(), w.view()).sqrt();
-        if norm > 1e-12 {
-            w.mapv_inplace(|a| a / norm);
-            return Some(w);
-        }
-    }
-    None
+    orthogonal_direction_excluding(basis, &[], n)
 }
 
 fn lanczos_start(n: usize) -> Array1<f64> {
