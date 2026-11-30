@@ -48,7 +48,9 @@ use std::fmt;
 use ndarray::{Array1, Array2, ArrayView1, ArrayView2};
 
 use crate::cell_log::{M3, m3_det as det, m3_eye as identity, m3_sub as sub};
-use crate::elastic::{LocalField, Quadrupole, quadrupole_energy};
+use crate::elastic::{
+    LocalField, Quadrupole, quadrupole_energy, rotate_quadrupole as rotate_moment,
+};
 use crate::error::SaddleError;
 use crate::json::{Json, obj_get, parse_json, required_f64, required_matrix, required_str};
 use crate::minmode::{MinModeConfig, MinModeStatus, PointSurface};
@@ -1061,28 +1063,6 @@ pub fn rotation_x(quarter_turns: i32) -> M3 {
         2 => [[1.0, 0.0, 0.0], [0.0, -1.0, 0.0], [0.0, 0.0, -1.0]],
         _ => [[1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [0.0, -1.0, 0.0]],
     }
-}
-
-#[allow(clippy::needless_range_loop)]
-fn rotate_moment(moment: Quadrupole, rotation: M3) -> Quadrupole {
-    let mut out = [[[0.0; 3]; 3]; 3];
-    for i in 0..3 {
-        for j in 0..3 {
-            for k in 0..3 {
-                let mut sum = 0.0;
-                for a in 0..3 {
-                    for b in 0..3 {
-                        for c in 0..3 {
-                            sum +=
-                                rotation[i][a] * rotation[j][b] * rotation[k][c] * moment[a][b][c];
-                        }
-                    }
-                }
-                out[i][j][k] = sum;
-            }
-        }
-    }
-    out
 }
 
 fn deform_vectors(values: &Array1<f64>, eps: M3) -> Result<Array1<f64>, SaddleError> {
