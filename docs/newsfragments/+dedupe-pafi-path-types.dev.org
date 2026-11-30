@@ -1,1 +1,0 @@
-The PAFI estimators behind the C ABI use the path types of =rgsaddle::arc_path= (=ArcPath=, =PathGeometry=, =FixedEnergyTrajectory=) instead of a private copy of them.

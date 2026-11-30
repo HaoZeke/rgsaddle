@@ -1,1 +1,0 @@
-The OH-TST reversible-work quadrature takes its Simpson weights from =spline::simpson_rule=; the weights are unchanged to the bit.

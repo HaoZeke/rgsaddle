@@ -1,1 +1,0 @@
-The OH-TST thermodynamic integration is the estimator of =rgsaddle::hyperplane_ti=; the second copy of its configuration, result types and Gauss-Legendre rule is gone.

@@ -1,1 +1,0 @@
-~spring::energy_weighted_constants_from~ and the C entry ~rgsaddle_energy_weighted_spring_ks~ (ABI minor 73) compute energy-weighted spring constants from either endpoint energy, so a host that passes ~spring_ks~ uses the library rule instead of its own copy.

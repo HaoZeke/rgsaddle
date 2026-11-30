@@ -5,8 +5,8 @@ from __future__ import annotations
 project = "rgsaddle"
 copyright = "2026, Rohit Goswami"
 author = "Rohit Goswami"
-release = "0.7.0"
-version = "0.7.0"
+release = "0.8.0"
+version = "0.8.0"
 
 extensions = [
     "sphinx.ext.mathjax",

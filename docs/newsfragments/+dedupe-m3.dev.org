@@ -1,1 +1,0 @@
-Cell, strain, dipole and Kabsch code share one set of 3x3 matrix helpers; results are unchanged to the bit.

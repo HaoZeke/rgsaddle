@@ -1,1 +1,0 @@
-AutoNEB and the stencil chain pick the highest image with one helper.

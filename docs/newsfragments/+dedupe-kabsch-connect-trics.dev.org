@@ -1,1 +1,0 @@
-The double-ended connect search and the TRIC endpoint check superpose structures with =kabsch::kabsch_rotation=; the connect alignment no longer panics without the =faer= feature.

@@ -1,1 +1,0 @@
-The band, string, free-end and chain sessions lock their shared state through one helper.

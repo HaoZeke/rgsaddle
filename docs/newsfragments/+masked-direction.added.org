@@ -1,1 +1,0 @@
-=art::masked_direction= and =ArtSeed::direction= return the unit push direction of an ART seed, the seed times its mask divided by its norm. =ArtSession= starts from this vector; a host that plans its own starts no longer repeats the three lines.

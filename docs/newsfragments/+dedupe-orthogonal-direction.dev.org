@@ -1,1 +1,0 @@
-The Lanczos restart of the sparse Hessian has one routine for a fresh orthogonal direction.

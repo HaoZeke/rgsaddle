@@ -5,6 +5,47 @@ All notable changes to rgsaddle since 0.3.2 are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.8.0] - 2026-11-30
+
+### Breaking
+
+- `SpringKind::EnergyWeighted` takes a `reference` field, an `EnergyReference`: `HigherEndpoint` (the rule so far) or `LowerEndpoint`. Code that builds the variant with only `k_min` and `k_max` adds `reference: EnergyReference::HigherEndpoint` to keep its results.
+
+### Added
+
+- `art::masked_direction` and `ArtSeed::direction` return the unit push direction of an ART seed, the seed times its mask divided by its norm. `ArtSession` starts from this vector; a host that plans its own starts no longer repeats the three lines.
+- `RGSADDLE_FORCE_MW_L2` measures an IRC session by the mass-weighted gradient norm.
+- `rgsaddle_irc_config_t` grows a launch length `kick`, adaptive Morokuma bounds `min_step` and `max_step`, and the Lanczos controls `dr`, `krylov_dim` and `eigen_kind` (ABI minor 74). `RGSADDLE_IRC_ADAPTIVE` grows the next Morokuma length by 1.2 above a model ratio of 0.75 and halves it below 0.25. `rgsaddle_irc_set_lengths` sets the same lengths on a live session.
+- `spring::energy_weighted_constants_from` and the C entry `rgsaddle_energy_weighted_spring_ks` (ABI minor 73) compute energy-weighted spring constants from either endpoint energy, so a host that passes `spring_ks` uses the library rule instead of its own copy.
+
+### Developer
+
+- `flux_mass` has one definition, in `rgsaddle::projector`; the OH-TST rate code re-exports it.
+- `retract_force_match` is `retract_hvp` with a unit sign instead of a second copy of the retraction.
+- AutoNEB and the stencil chain pick the highest image with one helper.
+- Cell, strain, dipole and Kabsch code share one set of 3x3 matrix helpers; results are unchanged to the bit.
+- Five quasi-Newton step tests that ran twice under two module names run once.
+- The Lanczos restart of the sparse Hessian has one routine for a fresh orthogonal direction.
+- The NPT, soft-mode seeding, direction cover and `stats::Rng` generators share one SplitMix64 step; their streams are unchanged.
+- The OH-TST code uses `MassWeighted`, `FixedCell` and `mass_weighted_rigid_translations` of `rgsaddle::mass_weighted` instead of a second copy of each.
+- The OH-TST reversible-work quadrature takes its Simpson weights from `spline::simpson_rule`; the weights are unchanged to the bit.
+- The OH-TST samplers, transport maps and transmission shooting remove held directions with one helper; results are unchanged to the bit.
+- The OH-TST thermodynamic integration is the estimator of `rgsaddle::hyperplane_ti`; the second copy of its configuration, result types and Gauss-Legendre rule is gone.
+- The PAFI estimators behind the C ABI use the path types of `rgsaddle::arc_path` (`ArcPath`, `PathGeometry`, `FixedEnergyTrajectory`) instead of a private copy of them.
+- The band, string, free-end and chain sessions lock their shared state through one helper.
+- The double-ended connect search and the TRIC endpoint check superpose structures with `kabsch::kabsch_rotation`; the connect alignment no longer panics without the `faer` feature.
+- The minimum-mode unit-vector helpers share one implementation.
+- The partitioned RFO step and IDPP share one Euclidean norm.
+- The solid-state dimer shares the NaN-refusing bound test of the solid-state NEB.
+- The strain-rate variants rotate their elastic quadrupoles with the function the elastic multipoles use.
+- Three-component sums, products, norms and angles across the crate come from one set of helpers; results are unchanged to the bit.
+
+### Changed
+
+- `BOLTZMANN_EV_PER_K` is 8.617333262145177e-5 eV/K, the nearest double to $`k/e`$ from the exact SI values, where it was 8.617333262145e-5, cut after thirteen digits. The value moves by 2.1 parts in 10<sup>14</sup>, and so does every thermal energy formed from it.
+- The crate has one Kabsch superposition, the public `kabsch` module: `kabsch_rotation` returns the proper rotation of one centered cloud onto another, `kabsch_rmsd` the distance left after it, and `kabsch_f` the quaternion matrix both start from. The neighbour fit of a free band, the mass-weighted alignment of the line-integral band, and `art::structure_distance` all call it. The line-integral band now breaks a tied quaternion eigenvalue the way the band fit does (least residual, then closest to the identity), and returns the identity for a cloud with no orientation; `structure_distance` takes its rotation from the quaternion instead of a singular value decomposition, and agrees with the previous distance to rounding.
+- The stencil eigen step reports a non-finite finite-difference Hessian as `SaddleError::NonFinite` instead of passing it to the eigensolver; it shares one central-difference Hessian with the Nichols search.
+
 ## [0.7.0] - 2026-11-29
 
 ### Breaking

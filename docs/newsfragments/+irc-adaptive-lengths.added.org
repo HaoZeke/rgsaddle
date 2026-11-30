@@ -1,1 +1,0 @@
-~rgsaddle_irc_config_t~ grows a launch length ~kick~, adaptive Morokuma bounds ~min_step~ and ~max_step~, and the Lanczos controls ~dr~, ~krylov_dim~ and ~eigen_kind~ (ABI minor 74). ~RGSADDLE_IRC_ADAPTIVE~ grows the next Morokuma length by 1.2 above a model ratio of 0.75 and halves it below 0.25. ~rgsaddle_irc_set_lengths~ sets the same lengths on a live session.

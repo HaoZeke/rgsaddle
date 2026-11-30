@@ -1,1 +1,0 @@
-The OH-TST code uses =MassWeighted=, =FixedCell= and =mass_weighted_rigid_translations= of =rgsaddle::mass_weighted= instead of a second copy of each.
