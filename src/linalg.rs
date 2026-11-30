@@ -442,6 +442,50 @@ impl NumericalHessian {
     }
 }
 
+/// Dense central-difference Hessian of `surface` at `x` with step `dr`.
+///
+/// Column `j` is `(g(x + dr e_j) - g(x - dr e_j)) / (2 dr)`; the result is
+/// then symmetrized as `(H + H^T) / 2`. `dr` must be positive and finite,
+/// and a non-finite entry is [`SaddleError::NonFinite`].
+pub(crate) fn finite_difference_hessian<S: PointSurface>(
+    surface: &S,
+    x: ArrayView1<f64>,
+    dr: f64,
+) -> Result<Array2<f64>, SaddleError> {
+    if !(dr.is_finite() && dr > 0.0) {
+        return Err(SaddleError::Invalid(
+            "finite-difference step must be positive and finite".into(),
+        ));
+    }
+    let n = x.len();
+    let mut h = Array2::<f64>::zeros((n, n));
+    for j in 0..n {
+        let mut xp = x.to_owned();
+        let mut xm = x.to_owned();
+        xp[j] += dr;
+        xm[j] -= dr;
+        let (_, gp) = surface.eval(xp.view())?;
+        let (_, gm) = surface.eval(xm.view())?;
+        if gp.len() != n || gm.len() != n {
+            return Err(SaddleError::Shape("surface gradient length changed".into()));
+        }
+        for i in 0..n {
+            h[(i, j)] = (gp[i] - gm[i]) / (2.0 * dr);
+        }
+    }
+    for i in 0..n {
+        for j in (i + 1)..n {
+            let v = 0.5 * (h[(i, j)] + h[(j, i)]);
+            h[(i, j)] = v;
+            h[(j, i)] = v;
+        }
+    }
+    if h.iter().any(|v| !v.is_finite()) {
+        return Err(SaddleError::NonFinite("finite-difference Hessian"));
+    }
+    Ok(h)
+}
+
 /// Euclidean norm `√(v · v)` with the `ndarray` dot product.
 pub(crate) fn l2(v: ArrayView1<f64>) -> f64 {
     v.dot(&v).sqrt()

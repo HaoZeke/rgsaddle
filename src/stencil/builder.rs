@@ -715,7 +715,7 @@ fn eigen_step<S: crate::minmode::PointSurface>(
     surface: &S,
 ) -> Result<StencilReport, SaddleError> {
     let (_energy, gradient) = surface.eval(engine.x.view())?;
-    let hessian = dense_hessian(surface, &engine.x, engine.dr)?;
+    let hessian = crate::linalg::finite_difference_hessian(surface, engine.x.view(), engine.dr)?;
     let (values, vectors) = crate::eigensolve::exact_eigh(hessian.view())?;
     let mut mode = vectors.column(0).to_owned();
     largest_component_positive(&mut mode);
@@ -863,39 +863,6 @@ fn take_error(slot: &Mutex<Option<SaddleError>>) -> Option<SaddleError> {
         Ok(mut guard) => guard.take(),
         Err(poison) => poison.into_inner().take(),
     }
-}
-
-fn dense_hessian<S: crate::minmode::PointSurface>(
-    surface: &S,
-    x: &Array1<f64>,
-    dr: f64,
-) -> Result<Array2<f64>, SaddleError> {
-    let n = x.len();
-    let mut hessian = Array2::zeros((n, n));
-    for column in 0..n {
-        let mut plus = x.clone();
-        let mut minus = x.clone();
-        plus[column] += dr;
-        minus[column] -= dr;
-        let (_ep, gp) = surface.eval(plus.view())?;
-        let (_em, gm) = surface.eval(minus.view())?;
-        if gp.len() != n || gm.len() != n {
-            return Err(SaddleError::Shape(
-                "hessian gradient length does not match the position".into(),
-            ));
-        }
-        for row in 0..n {
-            hessian[(row, column)] = (gp[row] - gm[row]) / (2.0 * dr);
-        }
-    }
-    for row in 0..n {
-        for column in 0..row {
-            let mean = 0.5 * (hessian[(row, column)] + hessian[(column, row)]);
-            hessian[(row, column)] = mean;
-            hessian[(column, row)] = mean;
-        }
-    }
-    Ok(hessian)
 }
 
 fn largest_component_positive(mode: &mut Array1<f64>) {

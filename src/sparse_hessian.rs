@@ -2470,30 +2470,6 @@ mod tests {
         }
     }
 
-    fn dense_central<S: PointSurface>(surface: &S, x: ArrayView1<f64>, step: f64) -> Array2<f64> {
-        let n = x.len();
-        let mut h = Array2::zeros((n, n));
-        for j in 0..n {
-            let mut xp = x.to_owned();
-            let mut xm = x.to_owned();
-            xp[j] += step;
-            xm[j] -= step;
-            let (_, gp) = surface.eval(xp.view()).unwrap();
-            let (_, gm) = surface.eval(xm.view()).unwrap();
-            for i in 0..n {
-                h[(i, j)] = (gp[i] - gm[i]) / (2.0 * step);
-            }
-        }
-        for i in 0..n {
-            for j in (i + 1)..n {
-                let v = 0.5 * (h[(i, j)] + h[(j, i)]);
-                h[(i, j)] = v;
-                h[(j, i)] = v;
-            }
-        }
-        h
-    }
-
     fn lowest_overlap(values: &Array1<f64>, vectors: &Array2<f64>, dense: &Array2<f64>) {
         let (evals, evecs) = exact_eigh(dense.view()).unwrap();
         let gap = (values[0] - evals[0]).abs();
@@ -2519,7 +2495,7 @@ mod tests {
                 .with_step(step),
         )
         .unwrap();
-        let dense = dense_central(&DoubleWell, x.view(), step);
+        let dense = crate::linalg::finite_difference_hessian(&DoubleWell, x.view(), step).unwrap();
         let solved = got.lowest_eigenpairs(1).unwrap();
         let values = &solved.values;
         let vectors = &solved.vectors;
@@ -2552,7 +2528,8 @@ mod tests {
                 assert_eq!(dense[(i, j)], dense[(j, i)]);
             }
         }
-        let reference = dense_central(&surface, coords.view(), step);
+        let reference =
+            crate::linalg::finite_difference_hessian(&surface, coords.view(), step).unwrap();
         let solved = got.lowest_eigenpairs(1).unwrap();
         let values = &solved.values;
         let vectors = &solved.vectors;
@@ -3536,7 +3513,7 @@ mod tests {
             let gap = (fd - gradient[i]).abs();
             assert!(gap < 1e-6, "gradient {i} gap {gap}");
         }
-        let dense = dense_central(&surface, coords.view(), h);
+        let dense = crate::linalg::finite_difference_hessian(&surface, coords.view(), h).unwrap();
         let analytic = gupta_analytic_blocks(coords.view(), None, params);
         for i in 0..4 {
             for j in 0..4 {

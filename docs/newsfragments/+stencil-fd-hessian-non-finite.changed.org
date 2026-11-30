@@ -1,0 +1,1 @@
+The stencil eigen step reports a non-finite finite-difference Hessian as =SaddleError::NonFinite= instead of passing it to the eigensolver; it shares one central-difference Hessian with the Nichols search.
