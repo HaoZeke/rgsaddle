@@ -490,3 +490,5 @@ runs found, and ~same_saddle.py~ numbered the saddles of the four
 =dimer_rotational_force= is one step. The session dimer does not call it.
 
 =dimer_rotational_force= builds =F1 = -G1= and =F2 = -2 G0 + G1= (Henkelman and Jónsson, J. Chem. Phys. 111, 7010 (1999), doi:10.1063/1.480097; Heyden, Bell, and Keil, J. Chem. Phys. 123, 224101 (2005), doi:10.1063/1.2104507). A missing variance removes the raw dot with the axis and does not divide by the square of the axis. A diagonal variance fills non-positive entries with the mean of the positive ones. No positive entry, a denominator that is not finite and positive, or a non-finite weighted vector uses the isotropic projection. An optional basis then replaces the force by =Q Q^T= times it, one column at a time, without assuming the columns are orthonormal.
+
+=dimer_trial_angle= is =0.5*atan2(0.5*norm, abs(C))=. A zero norm returns zero for every finite curvature, including a zero curvature. A negative norm returns a negative angle. =rotation_force_error= uses =atan2(|F|, |C|)/2= and is a different angle (Kästner and Sherwood, J. Chem. Phys. 128, 014106 (2008), doi:10.1063/1.2815812).

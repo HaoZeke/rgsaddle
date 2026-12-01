@@ -1,13 +1,17 @@
-//! Rotational force of one dimer.
+//! Rotational force and trial angle of one dimer.
 //!
 //! Henkelman and Jónsson, J. Chem. Phys. 111, 7010 (1999),
 //! doi:10.1063/1.480097, define the dimer. Heyden, Bell, and Keil,
 //! J. Chem. Phys. 123, 224101 (2005), doi:10.1063/1.2104507, extrapolate
-//! the far image from one gradient. [`dimer_rotational_force`] is that
-//! two-gradient force.
+//! the far image from one gradient and pair the rotational force with
+//! a trial angle. [`dimer_rotational_force`] is that force.
+//! [`dimer_trial_angle`] is `0.5 * atan2(0.5 * ||F||, |C|)`. A zero
+//! norm returns zero for every finite curvature.
 //!
-//! [`crate::minmode::MinModeSession`] is a different loop. It does not
-//! call this function.
+//! [`crate::minmode::MinModeSession`] is a different loop. Its trial
+//! angle is `0.5 * (|b1| / (|C| + 1e-300)).atan()`.
+//! [`crate::rotation_force_error`] is `atan2(|F|, |C|) / 2`.
+//! It does not call these functions.
 
 use ndarray::{Array1, ArrayView1, ArrayView2};
 
@@ -117,6 +121,43 @@ pub fn dimer_rotational_force(
         force = apply_basis(&force, columns)?;
     }
     Ok(Array1::from_vec(force))
+}
+
+/// Trial angle `0.5 * atan2(0.5 * ||F||, |C|)`.
+///
+/// The arguments are `0.5 * rotational_force_norm` and `|curvature|`,
+/// then half of `atan2`. A zero norm returns zero for every finite
+/// curvature, including a zero curvature. The sign of that zero follows
+/// the force norm. A negative norm returns a negative angle. Every
+/// finite input returns a finite angle. A non-finite input is
+/// [`SaddleError::Invalid`].
+///
+/// Compared with `0.5 * atan` of the quotient `(0.5 * norm) / |C|`, a
+/// zero norm with a zero curvature returns zero. A force norm of least
+/// subnormal magnitude with a zero curvature also returns zero, because
+/// `0.5 * norm` underflows to zero. On both inputs the quotient is not
+/// finite, and `atan` of it is not finite. Every other finite pair
+/// matches `0.5 * atan` of that quotient or differs by one unit in the
+/// last place. A zero curvature with a norm of any larger finite
+/// magnitude returns `π/4`, an eighth of a turn, with the sign of the
+/// norm.
+///
+/// This is the Kästner and Sherwood guess from a harmonic model,
+/// J. Chem. Phys. 128, 014106 (2008), doi:10.1063/1.2815812.
+/// [`crate::rotation_force_error`] uses `atan2(|F|, |C|) / 2` and
+/// is a different angle.
+///
+/// ```
+/// use rgsaddle::dimer_trial_angle;
+///
+/// let angle = dimer_trial_angle(2.0, -3.0).unwrap();
+/// assert_eq!(angle, 0.5 * (0.5 * 2.0_f64).atan2(3.0));
+/// ```
+pub fn dimer_trial_angle(rotational_force_norm: f64, curvature: f64) -> Result<f64, SaddleError> {
+    if !rotational_force_norm.is_finite() || !curvature.is_finite() {
+        return Err(SaddleError::Invalid("dimer trial angle".into()));
+    }
+    Ok(0.5 * (0.5 * rotational_force_norm).atan2(curvature.abs()))
 }
 
 fn owned(values: ArrayView1<f64>) -> Vec<f64> {
@@ -501,5 +542,82 @@ mod tests {
             err,
             Err(SaddleError::NonFinite("dimer rotational force"))
         ));
+    }
+
+    #[test]
+    fn trial_angle_follows_half_the_arctangent() {
+        let angle = dimer_trial_angle(2.0, -3.0).unwrap();
+        let reference = |norm: f64, curvature: f64| 0.5 * (0.5 * norm).atan2(curvature.abs());
+        assert_eq!(angle.to_bits(), reference(2.0, -3.0).to_bits());
+        assert_eq!(angle, dimer_trial_angle(2.0, 3.0).unwrap());
+        assert_eq!(
+            dimer_trial_angle(-2.0, 3.0).unwrap().to_bits(),
+            reference(-2.0, 3.0).to_bits()
+        );
+        assert_eq!(
+            dimer_trial_angle(0.0, 1.0).unwrap().to_bits(),
+            0.0_f64.to_bits()
+        );
+        assert_eq!(
+            dimer_trial_angle(1.0, 0.0).unwrap().to_bits(),
+            reference(1.0, 0.0).to_bits()
+        );
+        assert_eq!(
+            dimer_trial_angle(-1.0, 0.0).unwrap().to_bits(),
+            reference(-1.0, 0.0).to_bits()
+        );
+        assert_eq!(
+            dimer_trial_angle(0.0, 0.0).unwrap().to_bits(),
+            0.0_f64.to_bits()
+        );
+        assert_eq!(
+            dimer_trial_angle(-0.0, 0.0).unwrap().to_bits(),
+            (-0.0_f64).to_bits()
+        );
+        assert_eq!(
+            dimer_trial_angle(0.0, -0.0).unwrap().to_bits(),
+            0.0_f64.to_bits()
+        );
+        let least = f64::from_bits(1);
+        assert_eq!(
+            dimer_trial_angle(least, 0.0).unwrap().to_bits(),
+            0.0_f64.to_bits()
+        );
+        assert_eq!(
+            dimer_trial_angle(-least, 0.0).unwrap().to_bits(),
+            (-0.0_f64).to_bits()
+        );
+        assert_eq!(
+            dimer_trial_angle(1e308, 1e-308).unwrap().to_bits(),
+            reference(1e308, 1e-308).to_bits()
+        );
+        let shifted_norm = f64::from_bits(0x5725c47ec12d175d);
+        let shifted_curvature = f64::from_bits(0x58dcfda488a53e5a);
+        let shifted = dimer_trial_angle(shifted_norm, shifted_curvature).unwrap();
+        assert_eq!(
+            shifted.to_bits(),
+            reference(shifted_norm, shifted_curvature).to_bits()
+        );
+        let quotient = 0.5 * (0.5 * shifted_norm / shifted_curvature.abs()).atan();
+        assert_eq!(shifted.to_bits().abs_diff(quotient.to_bits()), 1);
+        for value in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+            assert!(matches!(
+                dimer_trial_angle(value, 1.0),
+                Err(SaddleError::Invalid(_))
+            ));
+            assert!(matches!(
+                dimer_trial_angle(1.0, value),
+                Err(SaddleError::Invalid(_))
+            ));
+        }
+    }
+
+    #[test]
+    fn session_trial_angle_is_a_different_expression() {
+        let force = 2.0;
+        let curvature = -3.0;
+        let here = dimer_trial_angle(force, curvature).unwrap();
+        let session = 0.5 * force.abs().atan2(curvature.abs());
+        assert_ne!(here.to_bits(), session.to_bits());
     }
 }

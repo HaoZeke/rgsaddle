@@ -995,4 +995,8 @@ typedef rgsaddle_status_t (*abi73_signature_rgsaddle_dimer_rotational_force)(
     const double *basis, int64_t basis_cols, double *force_out);
 _Static_assert(_Generic(&rgsaddle_dimer_rotational_force, abi73_signature_rgsaddle_dimer_rotational_force: 1, default: 0), "rgsaddle_dimer_rotational_force signature");
 
+typedef rgsaddle_status_t (*abi73_signature_rgsaddle_dimer_trial_angle)(
+    double rotational_force_norm, double curvature, double *angle_out);
+_Static_assert(_Generic(&rgsaddle_dimer_trial_angle, abi73_signature_rgsaddle_dimer_trial_angle: 1, default: 0), "rgsaddle_dimer_trial_angle signature");
+
 #endif

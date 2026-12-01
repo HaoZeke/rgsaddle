@@ -1,4 +1,4 @@
-//! Dimer rotational force (ABI minor 75).
+//! Dimer rotational force and trial angle (ABI minor 75).
 //!
 //! Henkelman and Jónsson, J. Chem. Phys. 111, 7010 (1999),
 //! doi:10.1063/1.480097. Heyden, Bell, and Keil, J. Chem. Phys. 123,
@@ -9,7 +9,7 @@ use std::slice;
 use ndarray::{Array2, ArrayView1, ArrayView2, ShapeBuilder};
 
 use super::{RGSADDLE_INVALID_PARAMETER, RGSADDLE_OK, f64_len, status_of};
-use crate::dimer::dimer_rotational_force;
+use crate::dimer::{dimer_rotational_force, dimer_trial_angle};
 
 fn dimension(n: i64) -> Result<usize, i32> {
     if n < 1 {
@@ -90,6 +90,33 @@ pub unsafe extern "C" fn rgsaddle_dimer_rotational_force(
                 slice::from_raw_parts_mut(force_out, n_us)
                     .copy_from_slice(force.as_slice().unwrap());
             }
+            RGSADDLE_OK
+        }
+        Err(err) => status_of(&err),
+    }
+}
+
+/// Trial angle `0.5 * atan2(0.5 * norm, |C|)`.
+///
+/// A zero norm writes zero for every finite curvature, including a
+/// zero curvature. A non-finite input is rejected and `angle_out` is
+/// left untouched.
+///
+/// # Safety
+/// `angle_out` is a live double or null. A null pointer is rejected
+/// before a write.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn rgsaddle_dimer_trial_angle(
+    rotational_force_norm: f64,
+    curvature: f64,
+    angle_out: *mut f64,
+) -> i32 {
+    if angle_out.is_null() {
+        return RGSADDLE_INVALID_PARAMETER;
+    }
+    match dimer_trial_angle(rotational_force_norm, curvature) {
+        Ok(angle) => {
+            unsafe { *angle_out = angle };
             RGSADDLE_OK
         }
         Err(err) => status_of(&err),

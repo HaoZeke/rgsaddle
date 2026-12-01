@@ -130,8 +130,46 @@ static int rotational_edges(void) {
   return 0;
 }
 
+static int trial_edges(void) {
+  double values[][2] = {{2.0, -3.0}, {2.0, 3.0}, {-2.0, 4.0},
+                        {0.0, 1.0},  {1.0, 0.0}, {-1.0, 0.0},
+                        {1e308, 1e-308}};
+  for (size_t i = 0; i < sizeof(values) / sizeof(values[0]); ++i) {
+    double got = 42.0;
+    int st = rgsaddle_dimer_trial_angle(values[i][0], values[i][1], &got);
+    double expect = 0.5 * atan2(0.5 * values[i][0], fabs(values[i][1]));
+    CHECK(st == RGSADDLE_OK, "trial status");
+    CHECK(memcmp(&got, &expect, sizeof(double)) == 0, "trial bits");
+  }
+  double zero_angle = 42.0;
+  int st = rgsaddle_dimer_trial_angle(0.0, 0.0, &zero_angle);
+  double zero_expect = 0.0;
+  CHECK(st == RGSADDLE_OK &&
+            memcmp(&zero_angle, &zero_expect, sizeof(double)) == 0,
+        "zero over zero");
+  double neg_angle = 42.0;
+  st = rgsaddle_dimer_trial_angle(-0.0, 0.0, &neg_angle);
+  double neg_expect = -0.0;
+  CHECK(st == RGSADDLE_OK && memcmp(&neg_angle, &neg_expect, sizeof(double)) == 0,
+        "negative zero norm");
+  double least = ldexp(1.0, -1074);
+  double least_angle = 42.0;
+  st = rgsaddle_dimer_trial_angle(least, 0.0, &least_angle);
+  CHECK(st == RGSADDLE_OK &&
+            memcmp(&least_angle, &zero_expect, sizeof(double)) == 0,
+        "least subnormal");
+  double nan_angle = 42.0;
+  st = rgsaddle_dimer_trial_angle(NAN, 1.0, &nan_angle);
+  CHECK(st == RGSADDLE_INVALID_PARAMETER && nan_angle == 42.0, "nan force");
+  st = rgsaddle_dimer_trial_angle(1.0, INFINITY, &nan_angle);
+  CHECK(st == RGSADDLE_INVALID_PARAMETER && nan_angle == 42.0, "inf curvature");
+  st = rgsaddle_dimer_trial_angle(1.0, 1.0, NULL);
+  CHECK(st == RGSADDLE_INVALID_PARAMETER, "null angle");
+  return 0;
+}
+
 int main(void) {
-  if (rotational_edges()) {
+  if (rotational_edges() || trial_edges()) {
     return 1;
   }
   printf("RGSADDLE_DIMER_ABI_OK\n");

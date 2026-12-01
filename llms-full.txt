@@ -526,7 +526,7 @@ From minor 63, 0 keeps the Rust default unless flag bit 0, `RGSADDLE_MINMODE_EXP
 The Rust default is five degrees. With an explicit 0 (legacy minors, or minor 63 with the explicit flag) the stop is off.
 Both fields are read only from a config whose version minor is 5 or newer.
 `RGSADDLE_ABI_MINOR` is 75.
-From minor 75, `dimer_rotational_force` is the two-gradient rotational force. The C entry is `rgsaddle_dimer_rotational_force`. `rgsaddle_minmode_estimate` stays the looped curvature-Fourier dimer.
+From minor 75, `dimer_rotational_force` is the two-gradient rotational force and `dimer_trial_angle` is `0.5*atan2(0.5*norm, abs(C))`. A zero norm returns zero, including a zero curvature. The C entries are `rgsaddle_dimer_rotational_force` and `rgsaddle_dimer_trial_angle`. `rgsaddle_minmode_estimate` stays the looped curvature-Fourier dimer.
 `rgsaddle_band_set_dynamic` (minor 65) sets or clears `DynamicNeb` on a band.
 `rgsaddle_dyneb_mask` (minor 65) applies that mask to a projected band.
 From minor 24, `rgsaddle_sella_saddle_set_symmetrized_ritz` sets `SellaSaddleConfig::symmetrized_ritz` from 0 or 1.
@@ -2076,6 +2076,8 @@ runs found, and `same_saddle.py` numbered the saddles of the four
 `dimer_rotational_force` is one step. The session dimer does not call it.
 
 `dimer_rotational_force` builds `F1 = -G1` and `F2 = -2 G0 + G1` (Henkelman and Jónsson, J. Chem. Phys. 111, 7010 (1999), doi:10.1063/1.480097; Heyden, Bell, and Keil, J. Chem. Phys. 123, 224101 (2005), doi:10.1063/1.2104507). A missing variance removes the raw dot with the axis and does not divide by the square of the axis. A diagonal variance fills non-positive entries with the mean of the positive ones. No positive entry, a denominator that is not finite and positive, or a non-finite weighted vector uses the isotropic projection. An optional basis then replaces the force by `Q Q^T` times it, one column at a time, without assuming the columns are orthonormal.
+
+`dimer_trial_angle` is `0.5*atan2(0.5*norm, abs(C))`. A zero norm returns zero for every finite curvature, including a zero curvature. A negative norm returns a negative angle. `rotation_force_error` uses `atan2(|F|, |C|)/2` and is a different angle (Kästner and Sherwood, J. Chem. Phys. 128, 014106 (2008), doi:10.1063/1.2815812).
 
 # Leave a minimum with ART nouveau (`docs/orgmode/howto/art.org`)
 
@@ -4032,6 +4034,8 @@ ABI minor 72 adds PAFI and OH-TST sessions. `rgsaddle_pafi_run` and `rgsaddle_oh
 ABI minor 73 adds `rgsaddle_energy_weighted_spring_ks`, the energy-weighted spring constants of Ásgeirsson et al. for a band's energies, ready for `rgsaddle_band_config_t.spring_ks`. Its `reference` argument picks the endpoint energy the rule measures from: `RGSADDLE_ENERGY_REFERENCE_HIGHER_ENDPOINT` leaves every segment at or below both endpoints soft, and `RGSADDLE_ENERGY_REFERENCE_LOWER_ENDPOINT` already stiffens a segment that lies between the two endpoint energies. The Rust function is `energy_weighted_constants_from`, and `EnergyReference` names that endpoint. A host that loads the library at run time checks `rgsaddle_abi_version()` for at least minor 73 before resolving it.
 
 ABI minor 75 adds the dimer rotational force. `rgsaddle_dimer_rotational_force` is the two-gradient rotational force of Henkelman and Jónsson, J. Chem. Phys. 111, 7010 (1999), doi:10.1063/1.480097, with the one-image extrapolation of Heyden, Bell, and Keil, J. Chem. Phys. 123, 224101 (2005), doi:10.1063/1.2104507. A null variance removes the raw dot with the axis. A diagonal variance fills non-positive entries from the positive mean and falls back to the isotropic projection when that weight is not usable. An optional column-major basis then applies `Q Q^T` without assuming orthonormal columns. A host checks `rgsaddle_abi_version()` for minor 75 before resolving this symbol.
+
+ABI minor 75 also adds the dimer trial angle. `rgsaddle_dimer_trial_angle` writes `0.5*atan2(0.5*norm, abs(C))`. A zero norm writes zero for every finite curvature, including a zero curvature. A negative norm writes a negative angle. Kästner and Sherwood, J. Chem. Phys. 128, 014106 (2008), doi:10.1063/1.2815812.
 
 # Use the Fortran bindings (`docs/orgmode/howto/fortran.org`)
 
@@ -6029,6 +6033,7 @@ The narrative for a session is the C and C++ how-to, not this list.
 - `rgsaddle_geodesic_path`. Purpose: Minimize the geodesic length of an existing path. Parameters: the declaration. Units: the caller's.
 - `rgsaddle_geodesic_morse`. Purpose: Morse pair geodesic between two geometries. Parameters: the declaration. Units: the caller's.
 - `rgsaddle_dimer_rotational_force`. Purpose: Rotational force from the midpoint and image gradients, ABI minor 75. Parameters: the declaration. Units: the caller's.
+- `rgsaddle_dimer_trial_angle`. Purpose: Trial rotation angle 0.5*atan2(0.5*norm, abs(C)), ABI minor 75. Parameters: the declaration. Units: the caller's.
 
 ## Types and callbacks
 

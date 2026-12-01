@@ -147,7 +147,7 @@ pub use band::{
     ZoomConfig, climbing_image,
 };
 pub use connect::{ConnectConfig, ConnectProfile, ConnectReport, connect};
-pub use dimer::dimer_rotational_force;
+pub use dimer::{dimer_rotational_force, dimer_trial_angle};
 
 pub use direction_cover::{
     ArmFailure, ArmId, ArmOutcome, ArmPolicy, ArmRecord, ArmSuggestion, ArmTrial, AtomCoverage,

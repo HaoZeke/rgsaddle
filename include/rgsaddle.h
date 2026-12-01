@@ -2953,6 +2953,28 @@ rgsaddle_status_t rgsaddle_dimer_rotational_force(
     const double *orient, double separation, const double *variance,
     const double *basis, int64_t basis_cols, double *force_out);
 
+/**
+ * Trial rotation angle 0.5*atan2(0.5*norm, abs(C)), ABI minor 75.
+ *
+ * The arguments of atan2 are half the force norm and the absolute
+ * curvature. A zero norm writes zero for every finite curvature,
+ * including a zero curvature. The sign of that zero follows the force
+ * norm. A negative norm writes a negative angle. Every finite input
+ * writes a finite angle. A non-finite input returns
+ * RGSADDLE_INVALID_PARAMETER and leaves angle_out untouched. A zero
+ * norm with a zero curvature, and a force norm of least subnormal
+ * magnitude with a zero curvature, write zero where atan of the
+ * quotient (0.5*norm)/abs(C) is not a number. Every other finite pair
+ * matches 0.5 times that atan result or differs by one unit in the
+ * last place.
+ * This is the Kastner and Sherwood guess from a harmonic model,
+ * J. Chem. Phys. 128, 014106 (2008), doi:10.1063/1.2815812. The session
+ * helper rotation_force_error uses atan2(|F|, |C|)/2 and is a different
+ * angle.
+ */
+rgsaddle_status_t rgsaddle_dimer_trial_angle(
+    double rotational_force_norm, double curvature, double *angle_out);
+
 #ifdef __cplusplus
 }
 #endif
