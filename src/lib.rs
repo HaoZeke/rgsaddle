@@ -126,6 +126,7 @@ mod kani_proofs;
 #[cfg(all(test, feature = "verify"))]
 mod differential;
 
+mod dimer;
 pub mod spline;
 mod sqnm;
 pub mod stats;
@@ -146,6 +147,10 @@ pub use band::{
     ZoomConfig, climbing_image,
 };
 pub use connect::{ConnectConfig, ConnectProfile, ConnectReport, connect};
+pub use dimer::{
+    DimerLbfgsPair, DimerNewtonStep, dimer_modified_newton_step, dimer_rotational_force,
+    dimer_trial_angle,
+};
 pub use direction_cover::{
     ArmFailure, ArmId, ArmOutcome, ArmPolicy, ArmRecord, ArmSuggestion, ArmTrial, AtomCoverage,
     CoverBudget, CoverageReport, DirectionCover, DirectionCoverConfig, ProductState, SaddleEntry,
