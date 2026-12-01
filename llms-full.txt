@@ -525,7 +525,8 @@ For config minors 5 through 62 this field is read as given, so 0 disables the an
 From minor 63, 0 keeps the Rust default unless flag bit 0, `RGSADDLE_MINMODE_EXPLICIT_ROTATION_ANGLE_TOL`, is set; then 0 disables it.
 The Rust default is five degrees. With an explicit 0 (legacy minors, or minor 63 with the explicit flag) the stop is off.
 Both fields are read only from a config whose version minor is 5 or newer.
-`RGSADDLE_ABI_MINOR` is 72.
+`RGSADDLE_ABI_MINOR` is 75.
+From minor 75, `dimer_rotational_force` is the two-gradient rotational force. The C entry is `rgsaddle_dimer_rotational_force`. `rgsaddle_minmode_estimate` stays the looped curvature-Fourier dimer.
 `rgsaddle_band_set_dynamic` (minor 65) sets or clears `DynamicNeb` on a band.
 `rgsaddle_dyneb_mask` (minor 65) applies that mask to a projected band.
 From minor 24, `rgsaddle_sella_saddle_set_symmetrized_ritz` sets `SellaSaddleConfig::symmetrized_ritz` from 0 or 1.
@@ -591,7 +592,7 @@ The report's `evaluations` field took the place of `reserved` at minor 5.
 `cargo cinstall` installs `include/rgsaddle.h` as written.
 
 ## Fortran module (meson `-Dfortran=enabled`)
-`fortran/rgsaddle.f90` defines the Fortran 2008 module `rgsaddle` on top of `include/rgsaddle.h` at ABI major 1, minor 72 (`RGSADDLE_ABI_MAJOR = 1`, `RGSADDLE_ABI_MINOR = 72`). Meson installs `librgsaddle_fortran.a`, `include/rgsaddle/fortran/rgsaddle.mod`, `rgsaddle-fortran.pc`, and the relocatable CMake package `rgsaddleFortran` (imported target `rgsaddle::fortran`). `librgsaddle` itself is built by cargo (`--features capi`). Narrative and runnable programs are in [howto/fortran](howto/fortran.html).
+`fortran/rgsaddle.f90` defines the Fortran 2008 module `rgsaddle` on top of `include/rgsaddle.h` at ABI major 1, minor 75 (`RGSADDLE_ABI_MAJOR = 1`, `RGSADDLE_ABI_MINOR = 75`). Meson installs `librgsaddle_fortran.a`, `include/rgsaddle/fortran/rgsaddle.mod`, `rgsaddle-fortran.pc`, and the relocatable CMake package `rgsaddleFortran` (imported target `rgsaddle::fortran`). `librgsaddle` itself is built by cargo (`--features capi`). Narrative and runnable programs are in [howto/fortran](howto/fortran.html).
 
 | Item | Role |
 | --- | --- |
@@ -2069,6 +2070,12 @@ For `results/torque_window`, `proxy.py` wrote `summary.csv` at 300 and
 2000 searches and at the end of each run, and the saddles both Lanczos
 runs found, and `same_saddle.py` numbered the saddles of the four
 `modes.py` replays (`same_saddle.csv`).
+
+## Rotational force of one dimer
+
+`dimer_rotational_force` is one step. The session dimer does not call it.
+
+`dimer_rotational_force` builds `F1 = -G1` and `F2 = -2 G0 + G1` (Henkelman and Jónsson, J. Chem. Phys. 111, 7010 (1999), doi:10.1063/1.480097; Heyden, Bell, and Keil, J. Chem. Phys. 123, 224101 (2005), doi:10.1063/1.2104507). A missing variance removes the raw dot with the axis and does not divide by the square of the axis. A diagonal variance fills non-positive entries with the mean of the positive ones. No positive entry, a denominator that is not finite and positive, or a non-finite weighted vector uses the isotropic projection. An optional basis then replaces the force by `Q Q^T` times it, one column at a time, without assuming the columns are orthonormal.
 
 # Leave a minimum with ART nouveau (`docs/orgmode/howto/art.org`)
 
@@ -3844,7 +3851,7 @@ CMAKE_POLICY_VERSION_MINIMUM=3.5 cargo build --locked --features chemfiles
 
 > Stepping bands, minimum-mode sessions, Sella, IRC, and strings from C and C++
 
-`include/rgsaddle.h` declares the C application binary interface (ABI), major 1, minor 74. It preserves the main band, minimum-mode and index-1 layouts and adds intrinsic reaction coordinate (IRC), Sella, constraint and geometry controls. Include this header rather than duplicating its structures. Check `rgsaddle_abi_stamp` before constructing a session. A meson project takes the headers from the top-level `meson.build`; see [the meson how-to](meson.html).
+`include/rgsaddle.h` declares the C application binary interface (ABI), major 1, minor 75. It preserves the main band, minimum-mode and index-1 layouts and adds intrinsic reaction coordinate (IRC), Sella, constraint and geometry controls. Include this header rather than duplicating its structures. Check `rgsaddle_abi_stamp` before constructing a session. A meson project takes the headers from the top-level `meson.build`; see [the meson how-to](meson.html).
 
 A surface callback returns `rgsaddle_status_t` and receives one `rgsaddle_surface_request_t`. Positions and gradients are image-major Cartesian triples. The host supplies the energy and gradient arrays for every requested image; the library performs no Message Passing Interface (MPI) communication.
 From ABI minor 42, `RGSADDLE_NOT_EQUILIBRATED` and `RGSADDLE_INSUFFICIENT_EFFECTIVE_SAMPLES` report constrained-ensemble tails that fail the drift or effective-sample guards.
@@ -4024,11 +4031,13 @@ ABI minor 72 adds PAFI and OH-TST sessions. `rgsaddle_pafi_run` and `rgsaddle_oh
 
 ABI minor 73 adds `rgsaddle_energy_weighted_spring_ks`, the energy-weighted spring constants of Ásgeirsson et al. for a band's energies, ready for `rgsaddle_band_config_t.spring_ks`. Its `reference` argument picks the endpoint energy the rule measures from: `RGSADDLE_ENERGY_REFERENCE_HIGHER_ENDPOINT` leaves every segment at or below both endpoints soft, and `RGSADDLE_ENERGY_REFERENCE_LOWER_ENDPOINT` already stiffens a segment that lies between the two endpoint energies. The Rust function is `energy_weighted_constants_from`, and `EnergyReference` names that endpoint. A host that loads the library at run time checks `rgsaddle_abi_version()` for at least minor 73 before resolving it.
 
+ABI minor 75 adds the dimer rotational force. `rgsaddle_dimer_rotational_force` is the two-gradient rotational force of Henkelman and Jónsson, J. Chem. Phys. 111, 7010 (1999), doi:10.1063/1.480097, with the one-image extrapolation of Heyden, Bell, and Keil, J. Chem. Phys. 123, 224101 (2005), doi:10.1063/1.2104507. A null variance removes the raw dot with the axis. A diagonal variance fills non-positive entries from the positive mean and falls back to the isotropic projection when that weight is not usable. An optional column-major basis then applies `Q Q^T` without assuming orthonormal columns. A host checks `rgsaddle_abi_version()` for minor 75 before resolving this symbol.
+
 # Use the Fortran bindings (`docs/orgmode/howto/fortran.org`)
 
 > Fortran 2008 module for the band, minimum-mode, PAFI, and OH-TST C ABI
 
-The optional Fortran layer builds a Fortran 2008 module, `rgsaddle`, over `include/rgsaddle.h` (ABI major 1, minor 72) using `iso_c_binding`. See [the reference page](../reference.html) for the full symbol table of the module.
+The optional Fortran layer builds a Fortran 2008 module, `rgsaddle`, over `include/rgsaddle.h` (ABI major 1, minor 75) using `iso_c_binding`. See [the reference page](../reference.html) for the full symbol table of the module.
 
 ## Build and link
 The feature is off by default in the top-level `meson.build`. Build the Rust C ABI library first, then configure and install the Fortran wrapper with meson:
@@ -4677,7 +4686,7 @@ ART pushes along the seed until the curvature falls under `art_threshold` (defau
 
 `Stencil::band` checks the array and returns `BAND_PRESET_SEAM` (`band presets stay on feat/band-methods-zoom`, kept for compatibility) because band presets are not implemented in the stencil builder. Use `BandSession`, `AutoNeb`, or `OcinebSession` directly for a band search, and `BandConfig::zoom` or `SpringKind::EnergyWeighted` for zoom-NEB and energy-weighted springs. The chain, the mesh (remesh, insert, window), and the point controller are implemented.
 
-From C, `rgsaddle_stencil_config_new` takes the preset discriminant. Unknown keys return `RGSADDLE_INVALID_PARAMETER`. `rgsaddle_last_error` is thread-local. `rgsaddle_stencil_run` loops over `rgsaddle_stencil_step`. The report opens with `struct_size`. The older band and min-mode entries stay step-only; the stencil symbols were added at ABI minor 16 and remain additive under the current ABI minor 72.
+From C, `rgsaddle_stencil_config_new` takes the preset discriminant. Unknown keys return `RGSADDLE_INVALID_PARAMETER`. `rgsaddle_last_error` is thread-local. `rgsaddle_stencil_run` loops over `rgsaddle_stencil_step`. The report opens with `struct_size`. The older band and min-mode entries stay step-only; the stencil symbols were added at ABI minor 16 and remain additive under the current ABI minor 74.
 
 From Python, `rgsaddle.Stencil.point(x, preset="dimer")` takes a C-contiguous float64 vector. `step(surface)` releases the thread, and the surface callback re-attaches. `rgsaddle.ase.Point(atoms, preset="dimer").run(fmax, steps)` is an ASE `Optimizer` whose `step` is one stencil step. A second thread that enters the same handle raises `RuntimeError`.
 
@@ -6019,6 +6028,7 @@ The narrative for a session is the C and C++ how-to, not this list.
 - `rgsaddle_geodesic_config_default`. Purpose: Fill `out` with the default geodesic controls (step and gradient tolerances 1e-6, max_move 0.5, lower_ratio 0.95, upper_ratio 1.1, 40 sweeps, 40 iterations, memory 8, 10 bound samples, 32 images, seed 0). Parameters: the declaration. Units: the caller's.
 - `rgsaddle_geodesic_path`. Purpose: Minimize the geodesic length of an existing path. Parameters: the declaration. Units: the caller's.
 - `rgsaddle_geodesic_morse`. Purpose: Morse pair geodesic between two geometries. Parameters: the declaration. Units: the caller's.
+- `rgsaddle_dimer_rotational_force`. Purpose: Rotational force from the midpoint and image gradients, ABI minor 75. Parameters: the declaration. Units: the caller's.
 
 ## Types and callbacks
 

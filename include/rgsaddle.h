@@ -2924,6 +2924,35 @@ rgsaddle_status_t rgsaddle_geodesic_morse(
     const rgsaddle_geodesic_config_t *config, double *out, double *length,
     double *lower, double *upper);
 
+/**
+ * Rotational force from the midpoint and image gradients, ABI minor 75.
+ *
+ * Henkelman and Jonsson, J. Chem. Phys. 111, 7010 (1999),
+ * doi:10.1063/1.480097. F1 is -G1 and F2 is -2*G0 + G1, the one-image
+ * extrapolation of Heyden, Bell, and Keil, J. Chem. Phys. 123, 224101
+ * (2005), doi:10.1063/1.2104507. A null variance removes the raw dot
+ * with orient and does not divide by the square of orient. A variance
+ * of length n with a positive entry fills every non-positive entry with
+ * the mean of the positive ones, sets w_i = orient_i / v_i, and removes
+ * orient times (w dot F) / (orient dot w). No positive entry, a
+ * denominator that is not finite and positive, or a non-finite weighted
+ * vector uses F - orient * (orient dot F) / (orient dot orient). The
+ * result is (F1_perp - F2_perp) / separation. A non-null basis is n by
+ * basis_cols, column-major, and the force is replaced by Q Q^T times
+ * itself: the sum of q * (q dot f) over columns, with no orthonormal
+ * assumption. Zero columns write a zero force and do not read basis.
+ * A null basis ignores basis_cols. separation must be finite and
+ * greater than 0. n must be at least 1. A null required pointer, a
+ * non-finite input, a negative basis_cols, or a length that does not
+ * fit a slice returns RGSADDLE_INVALID_PARAMETER and leaves force_out
+ * untouched. A computed non-finite force returns RGSADDLE_NON_FINITE
+ * and leaves force_out untouched.
+ */
+rgsaddle_status_t rgsaddle_dimer_rotational_force(
+    int64_t n, const double *gradient_mid, const double *gradient_image,
+    const double *orient, double separation, const double *variance,
+    const double *basis, int64_t basis_cols, double *force_out);
+
 #ifdef __cplusplus
 }
 #endif

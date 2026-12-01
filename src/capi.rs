@@ -2891,6 +2891,8 @@ mod solid;
 pub use solid::*;
 mod stencil;
 pub use stencil::*;
+mod dimer;
+pub use dimer::*;
 
 #[cfg(test)]
 mod lengths {

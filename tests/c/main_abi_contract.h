@@ -989,4 +989,10 @@ typedef rgsaddle_status_t (*abi71_signature_rgsaddle_sidpp_alternating_inverse_d
     int64_t final_iterations, double force_tol, double max_move, double spring, double *out);
 _Static_assert(_Generic(&rgsaddle_sidpp_alternating_inverse_distance_path, abi71_signature_rgsaddle_sidpp_alternating_inverse_distance_path: 1, default: 0), "rgsaddle_sidpp_alternating_inverse_distance_path signature");
 
+typedef rgsaddle_status_t (*abi73_signature_rgsaddle_dimer_rotational_force)(
+    int64_t n, const double *gradient_mid, const double *gradient_image,
+    const double *orient, double separation, const double *variance,
+    const double *basis, int64_t basis_cols, double *force_out);
+_Static_assert(_Generic(&rgsaddle_dimer_rotational_force, abi73_signature_rgsaddle_dimer_rotational_force: 1, default: 0), "rgsaddle_dimer_rotational_force signature");
+
 #endif
