@@ -124,9 +124,7 @@ mod dimer;
 pub mod spline;
 mod sqnm;
 pub mod stats;
-pub use arc_path::{
-    ArcPath, PathFrame, PathGeometry,
-};
+pub use arc_path::{ArcPath, PathFrame, PathGeometry};
 pub use art::{
     ArtBatch, ArtConfig, ArtDuplicate, ArtForceCall, ArtOutcome, ArtPhase, ArtReport,
     ArtReversibility, ArtSeed, ArtSession, ArtStatus, atom_mask, connection_verdict, full_mask,

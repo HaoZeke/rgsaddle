@@ -3,6 +3,12 @@
 
 # towncrier release notes start
 
+* Unreleased
+
+** Breaking
+
+Fixed-energy tunneling paths and harmonic quantum rates move to =rginstanton=. Saddle clients rebuild against C ABI 2.75.
+
 * 0.8.0 (2026-11-30)
 
 ** Breaking

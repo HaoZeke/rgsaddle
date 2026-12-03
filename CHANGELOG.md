@@ -5,6 +5,12 @@ All notable changes to rgsaddle since 0.3.2 are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Unreleased
+
+### Breaking
+
+- Fixed-energy LI-NEB, imaginary-time trajectories, and harmonic quantum rates move to `rginstanton`. Replace imports of `rgsaddle::lineb` or `rgsaddle::line_neb` with the corresponding `rginstanton` modules. Use `rginstanton` for Python and its separate header and library for C. Rebuild saddle clients against C ABI 2.75.
+
 ## [0.8.0] - 2026-11-30
 
 ### Breaking

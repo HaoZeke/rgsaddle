@@ -2,7 +2,7 @@
 #+options: toc:nil num:nil
 
 * Step a band from C
-Enable =capi=. The header is =rgsaddle.h=. ABI major 1. Every wire struct opens with =rgsaddle_version_t=. The host:
+Enable =capi=. The header is =rgsaddle.h=. ABI major 2. Every wire struct opens with =rgsaddle_version_t=. The host:
 
 1. creates a session
 2. calls =step= until the report says converged, or until host policy stops
@@ -22,9 +22,6 @@ Enable meson's optional =fortran= feature (~-Dfortran=enabled~) to build the =rg
 
 * Grow the band with AutoNEB
 =howto/autoneb= is the AutoNEB loop: insert where the resolution is worst, relax a local window, and climb. The tuning sits on =BandConfig::autoneb=. A weighted spring supplied by the host is refused for now; zoom-NEB will recompute it.
-
-* Fixed-energy tunnelling path (LI-NEB)
-=howto/line-neb= is =LineNebSession=: the optimal JWKB tunnelling path at a fixed energy below the barrier, found by the line-integral extension of the nudged elastic band of Ásgeirsson, Arnaldsson, and Jónsson (2018). The action is the trapezoid over every image, and an endpoint below the fixed energy is refused. A running session defaults to the restrained endpoint update. =EndpointBelowEnergy::Strict= stops with =SaddleError::Invalid= and =LineNebEndpointViolation=, and the error enum is unchanged. =fixed_energy_mep_seed= builds the starting band from a saddle and its mode. =Converged= needs the transverse action force, the interior spring force, and the endpoint force within tolerance. =FixedEnergyTrajectory= integrates the motion along the converged path.
 
 * Choose linear, IDPP, or TRICS initialization
 =howto/path-initialization= compares the generic =PathInitializer= choices,
@@ -82,9 +79,6 @@ The guides that moved there from this documentation:
 
 * Sample hyperplanes with LAMMPS
 =howto/lammps-hyperplane= configures =LammpsHyperplaneSampler= through rgpot's pinned =PotentialConfig= profile. lammpc keeps one in-process LAMMPS instance for the ensemble and applies the plane to position, velocity, and force on every BAOAB step. The =lammps= Cargo feature is opt-in.
-
-* Optimal tunneling paths
-=howto/lineb= is the line integral nudged elastic band: the fixed-energy JWKB path in mass-weighted coordinates, its half period and instanton temperature, a ladder of energies from a minimum energy path, and the ring-polymer harmonic quantum TST rate from Hessian-vector products at the distinct replicas.
 
 * Strain response of a hop
 =howto/strain-rate= is =StrainResponse=: the elastic dipoles of one minimum and one saddle, the symmetry images of that hop, and =barrier(ε)=. The line is trusted inside a radius, a quadratic error bound, or a curvature-softening bound. Past that bound =refine= runs a fixed-cell solid dimer and caches the explicit barrier. On the Mishin copper dumbbell that refine does not reproduce the explicit barrier, and the trusted line does not reproduce the rate. The measured calls are in the same page.

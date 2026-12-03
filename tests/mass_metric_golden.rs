@@ -10,9 +10,8 @@ use std::collections::BTreeMap;
 
 use ndarray::{Array1, ArrayView1, array};
 use rgsaddle::{
-    Hyperplane, IrcConfig, IrcDirection,
-    IrcKind, IrcSession, MassMetric, MassWeighted, MetricCovector,
-    MetricPoint, MetricTangent, PointSurface, SaddleError, fixed_energy_action,
+    Hyperplane, IrcConfig, IrcDirection, IrcKind, IrcSession, MassMetric, MassWeighted,
+    MetricCovector, MetricPoint, MetricTangent, PointSurface, SaddleError,
     mass_weighted_rigid_translations,
 };
 

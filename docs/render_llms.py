@@ -40,10 +40,6 @@ SECTIONS: list[tuple[str, list[tuple[str, str]]]] = [
         [
             ("howto/band.org", "NEB, climbing image, OCI-NEB, simplified and growing string, free-end adaptive NEB, IDPP, AFIR, and connect"),
             ("howto/autoneb.org", "AutoNEB window insertion and spring scaling"),
-            (
-                "howto/line-neb.org",
-                "Fixed-energy line-integral NEB, endpoint policy, and motion along the path",
-            ),
             ("howto/minmode.org", "Dimer, Lanczos, soft-mode seeding, surrogate Hessian actions, saddle index, and ARTn protocol"),
             ("howto/art.org", "Phased Activation-Relaxation Technique nouveau (ArtSession)"),
             ("howto/direction-cover.org", "Signed per-atom direction cover and arm picker for saddle searches from a minimum (DirectionCover)"),
@@ -61,7 +57,6 @@ SECTIONS: list[tuple[str, list[tuple[str, str]]]] = [
                 "howto/geodesic.org",
                 "Shorten an initial path in a redundant coordinate chart before any potential call",
             ),
-            ("howto/lineb.org", "Fixed-energy tunneling paths, imaginary-time replicas, fluctuation spectra, and thermal rates"),
             ("howto/path-initialization.org", "Choosing linear, IDPP, or TRICS path initializers across NEB, AutoNEB, and C"),
             ("howto/io.org", "Reading and writing CON frames and restart bands"),
             ("howto/c-abi.org", "Stepping bands, minimum-mode sessions, Sella, IRC, and strings from C and C++"),

@@ -89,7 +89,7 @@ fn the_c_projection_uses_the_same_climbing_rule() {
     gradients[6] = 1.0;
     let config = RgsaddleBandConfig {
         version: RgsaddleVersion {
-            major: 1,
+            major: rgsaddle::capi::RGSADDLE_ABI_MAJOR,
             minor: 35,
         },
         flags: 0,

@@ -68,7 +68,6 @@ while report.status != BandStatus::Converged {
    tutorials/quickstart
    howto/band
    howto/autoneb
-   howto/line-neb
    howto/path-initialization
    howto/minmode
    howto/art
@@ -80,7 +79,6 @@ while report.status != BandStatus::Converged {
    howto/strain-rate
    howto/npt-lattice
    howto/lammps-hyperplane
-   howto/lineb
    howto/sparse-hessian
    howto/sella
    howto/irc
