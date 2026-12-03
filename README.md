@@ -34,7 +34,7 @@ A meson project takes the C and C++ headers from the top-level `meson.build`, as
 
 ### Migrating from 0.8
 
-Fixed-energy tunneling paths, imaginary-time orbits and harmonic quantum rates move to `rginstanton`. Use its Rust crate, Python module and C header for those operations. Saddle searches and minimum-energy paths stay in `rgsaddle`. C and Fortran callers must rebuild against the 0.9 headers or module for ABI major 2.
+Fixed-energy tunneling paths, imaginary-time orbits and harmonic quantum rates move to `rginstanton`. The [rginstanton guide](https://rginstanton.rgoswami.me/guide.html) covers its Rust, Python and C interfaces. The [eOn LI-NEB tutorial](https://eondocs.org/user_guide/lineb.html) runs a fixed-energy path and rate with the installed client. Saddle searches and minimum-energy paths stay in `rgsaddle`. C and Fortran callers must rebuild against the 0.9 headers or module for ABI major 2.
 
 ## Example
 

@@ -345,7 +345,7 @@ The report's =evaluations= field took the place of =reserved= at minor 5.
 =cargo cinstall= installs =include/rgsaddle.h= as written.
 
 * Fortran module (meson ~-Dfortran=enabled~)
-=fortran/rgsaddle.f90= defines the Fortran 2008 module =rgsaddle= on top of =include/rgsaddle.h= at ABI major 2, minor 75 (~RGSADDLE_ABI_MAJOR = 1~, ~RGSADDLE_ABI_MINOR = 75~). Meson installs =librgsaddle_fortran.a=, =include/rgsaddle/fortran/rgsaddle.mod=, =rgsaddle-fortran.pc=, and the relocatable CMake package =rgsaddleFortran= (imported target =rgsaddle::fortran=). =librgsaddle= itself is built by cargo (=--features capi=). Narrative and runnable programs are in @@rst::doc:`howto/fortran <howto/fortran>`@@.
+=fortran/rgsaddle.f90= defines the Fortran 2008 module =rgsaddle= on top of =include/rgsaddle.h= at ABI 2.75. Use =RGSADDLE_ABI_MAJOR= and =RGSADDLE_ABI_MINOR= from the installed module. Meson installs =librgsaddle_fortran.a=, =include/rgsaddle/fortran/rgsaddle.mod=, =rgsaddle-fortran.pc=, and the relocatable CMake package =rgsaddleFortran= (imported target =rgsaddle::fortran=). =librgsaddle= itself is built by cargo (=--features capi=). Narrative and runnable programs are in @@rst::doc:`howto/fortran <howto/fortran>`@@.
 
 | Item | Role |
 |------+------|
