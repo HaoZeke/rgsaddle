@@ -1547,10 +1547,10 @@ fn chunk_dot(x: ArrayView1<f64>, y: ArrayView1<f64>, start: usize) -> f64 {
 }
 
 /// Every eigenvalue of a symmetric operator of size `n`, ascending:
-/// the Lanczos of [`lanczos_lowest`] with full reorthogonalization run
-/// for all `n` steps. The thick restart there sizes its cycle for a few
-/// wanted pairs and cannot return all of them. Memory is `n²`.
-pub(crate) fn lanczos_spectrum(
+/// a Lanczos projection with full reorthogonalization run
+/// for all `n` steps. The callback maps a vector of length `n` to a
+/// vector of the same length. Memory is quadratic in `n`.
+pub fn lanczos_spectrum(
     apply: impl Fn(ArrayView1<f64>) -> Array1<f64>,
     n: usize,
 ) -> Result<Array1<f64>, SaddleError> {

@@ -441,7 +441,7 @@ impl MassMetric {
     /// # Errors
     ///
     /// [`SaddleError::Shape`] when the row width is not the dimension.
-    pub(crate) fn weight_point_rows(
+    pub fn weight_point_rows(
         &self,
         rows: ArrayView2<'_, f64>,
     ) -> Result<Array2<f64>, SaddleError> {
@@ -453,7 +453,7 @@ impl MassMetric {
     /// # Errors
     ///
     /// [`SaddleError::Shape`] when the row width is not the dimension.
-    pub(crate) fn unweight_point_rows(
+    pub fn unweight_point_rows(
         &self,
         rows: ArrayView2<'_, f64>,
     ) -> Result<Array2<f64>, SaddleError> {
@@ -466,7 +466,7 @@ impl MassMetric {
     /// # Errors
     ///
     /// [`SaddleError::Shape`] when the row width is not the dimension.
-    pub(crate) fn weight_force_rows(
+    pub fn weight_force_rows(
         &self,
         rows: ArrayView2<'_, f64>,
     ) -> Result<Array2<f64>, SaddleError> {
@@ -478,7 +478,7 @@ impl MassMetric {
     /// # Errors
     ///
     /// [`SaddleError::Shape`] when the row width is not the dimension.
-    pub(crate) fn unweight_covector_rows(
+    pub fn unweight_covector_rows(
         &self,
         rows: ArrayView2<'_, f64>,
     ) -> Result<Array2<f64>, SaddleError> {

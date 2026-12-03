@@ -389,7 +389,7 @@ Every public module exported by `src/lib.rs`, with its public types, free functi
 | `solid_dimer` | Types: `CellMask`, `IndexCheck`, `IndexReport`, `JointChart`, `SolidDimer`, `SolidDimerConfig`, `SolidDimerReport`, `StressCheck`, `VineyardIndexError`, `VineyardIndexReport`. Functions: `certify_vineyard_pair`, `check_cauchy_stress`, `finite_difference_cauchy_stress`, `index_at`, `virial`. Constants: `STRAIN_VOIGT` |
 | `solid_prefactor` | Types: `JointHessian`, `JointHessianConfig`, `JointVineyard`, `JointVineyardConfig`. Functions: `joint_hessian`, `joint_vineyard_prefactor` |
 | `solid_state` | Functions: `cartesian_step`, `cell_neb_force`, `joint_displacement`, `orient_lower_triangular`, `solid_state_enthalpy`, `solid_state_jacobian` |
-| `sparse_hessian` | Types: `Colouring`, `LowestEigenpairs`, `SparseHessian`, `SparseHessianOpts`, `SparsityPattern`. Functions: `distance2_colouring`, `eval_displacements`, `one_atom_hessian`, `prefactor_hessian`, `sparse_hessian` |
+| `sparse_hessian` | Types: `Colouring`, `LowestEigenpairs`, `SparseHessian`, `SparseHessianOpts`, `SparsityPattern`. Functions: `lanczos_spectrum`, `distance2_colouring`, `eval_displacements`, `one_atom_hessian`, `prefactor_hessian`, `sparse_hessian` |
 | `spline` | Types: `Spline`. Functions: `simpson_rule` |
 | `spring` | Types: `EnergyReference`, `SpringForces`, `SpringKind`. Functions: `energy_weighted_constants`, `energy_weighted_constants_from`, `onsager_machlup_displacements`. Constants: `OM_RECIP_EPS` |
 | `ssneb` | Types: `SolidImage`, `SolidNeb`. Functions: `joint_coordinate` |
@@ -401,6 +401,19 @@ Every public module exported by `src/lib.rs`, with its public types, free functi
 | `trics` | Types: `TricConfig`, `TricInversionConfig`, `TricPrimitive`, `TricSystem`, `TricsConfig`, `TricsReport`, `TricsSegment`. Functions: `diagnostic_matrix`, `interpolate_tric_segment`, `tric_segments`, `tric_systems`, `trics_path`. Constants: `TRICS_SPLICE_TOLERANCE_ANGSTROM` |
 | `trust` | Types: `RestrictedStep`, `TrustRegion` |
 | `vocn` | Types: `Found`, `Primitive`, `VocnFound`, `VocnPrimitive` |
+
+The row operations on `mass_metric::MassMetric` apply a diagonal mass
+metric to an image-major coordinate or gradient array. `weight_point_rows`
+multiplies each column by its square-root mass and `unweight_point_rows`
+divides by it. `weight_force_rows` converts Cartesian energy gradients to
+forces in mass-weighted coordinates by negating and dividing.
+`unweight_covector_rows` maps mass-weighted gradient rows to Cartesian
+gradients by multiplying. Each row must match the metric dimension.
+
+`sparse_hessian::lanczos_spectrum` computes all eigenvalues of a
+symmetric operator from matrix-vector products with full Lanczos
+reorthogonalization. The returned values are in ascending order and
+the basis uses quadratic storage.
 
 ### Configuration fields and `with_*` builders
 Every public configuration struct, its public fields, and the corresponding chainable `with_*` builder method.
