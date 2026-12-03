@@ -203,7 +203,7 @@ program smoke
   integer(c_int) :: status
   status = abi_stamp(version)
   if (status /= RGSADDLE_OK) stop 1
-  if (version%major /= 1 .or. version%minor /= ${abi_minor}) stop 2
+  if (version%major /= RGSADDLE_ABI_MAJOR .or. version%minor /= ${abi_minor}) stop 2
 end program smoke
 EOF
 
