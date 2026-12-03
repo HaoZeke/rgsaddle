@@ -320,7 +320,9 @@ pub fn update_h(b: &mut Array2<f64>, s: &Array1<f64>, y: &Array1<f64>, method: H
         return;
     }
     match method {
-        HessUpdate::Bfgs => rgmin::bfgs_hessian_update(b, s, y),
+        HessUpdate::Bfgs => {
+            rgmin::bfgs_hessian_update(b, s, y);
+        }
         HessUpdate::TsBfgs => rgmin::ts_bfgs_update(b, s, y),
     }
 }
