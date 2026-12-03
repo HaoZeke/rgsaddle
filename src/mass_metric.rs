@@ -441,10 +441,7 @@ impl MassMetric {
     /// # Errors
     ///
     /// [`SaddleError::Shape`] when the row width is not the dimension.
-    pub fn weight_point_rows(
-        &self,
-        rows: ArrayView2<'_, f64>,
-    ) -> Result<Array2<f64>, SaddleError> {
+    pub fn weight_point_rows(&self, rows: ArrayView2<'_, f64>) -> Result<Array2<f64>, SaddleError> {
         self.map_rows(rows, MapOp::Multiply, false)
     }
 
@@ -466,10 +463,7 @@ impl MassMetric {
     /// # Errors
     ///
     /// [`SaddleError::Shape`] when the row width is not the dimension.
-    pub fn weight_force_rows(
-        &self,
-        rows: ArrayView2<'_, f64>,
-    ) -> Result<Array2<f64>, SaddleError> {
+    pub fn weight_force_rows(&self, rows: ArrayView2<'_, f64>) -> Result<Array2<f64>, SaddleError> {
         self.map_rows(rows, MapOp::Divide, true)
     }
 
