@@ -3,7 +3,7 @@ module rgsaddle
   implicit none
   private
 
-  integer(c_int), parameter, public :: RGSADDLE_ABI_MAJOR = 1_c_int
+  integer(c_int), parameter, public :: RGSADDLE_ABI_MAJOR = 2_c_int
   integer(c_int), parameter, public :: RGSADDLE_ABI_MINOR = 75_c_int
   integer(c_int), parameter, public :: RGSADDLE_OK = 0_c_int
   integer(c_int), parameter, public :: RGSADDLE_NULL_SESSION = -1_c_int

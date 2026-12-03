@@ -258,7 +258,7 @@ fn write_report(out: *mut RgsaddleStencilReport, report: &StencilReport) -> i32 
 }
 
 /// # Safety
-/// The returned pointer is valid until the next stencil call or LI-NEB solve on this thread.
+/// The returned pointer is valid until the next stencil call on this thread.
 #[unsafe(no_mangle)]
 pub extern "C" fn rgsaddle_last_error() -> *const c_char {
     LAST_ERROR.with(|slot| slot.borrow().as_ptr())

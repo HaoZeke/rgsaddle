@@ -1,6 +1,6 @@
 [package]
 name = "rgsaddle"
-version = "0.8.0"
+version = "0.9.0"
 edition = "2024"
 rust-version = "1.88"
 license = "MIT"
@@ -19,9 +19,8 @@ crate-type = ["lib", "cdylib", "staticlib"]
 
 [features]
 default = ["faer"]
-# The header declares the OH-TST handle, so the C ABI builds that module
-# together with the line-integral Hessian.
-capi = ["lineb-interpolated-hessian", "ohtst"]
+# The C header declares the OH-TST handle.
+capi = ["ohtst"]
 par = ["rgmin/par"]
 highs = ["rgmin/highs"]
 ohtst = []
@@ -46,10 +45,6 @@ pafi-repro = ["dep:capnp", "dep:rgpot-core"]
 # would turn this feature on. The verify workflow overrides that command
 # and does not pass `--ignore-global-asm`.
 faer = ["dep:faer"]
-# Compatibility spelling for image-Hessian rate consumers.
-lineb-oracle = ["lineb-interpolated-hessian"]
-lineb-interpolated-hessian = []
-
 [dependencies]
 dlpk = { version = "0.1.5", features = ["ndarray"] }
 # ConFrameWriter::new is RoundTrip and canonical stays off.
@@ -99,10 +94,6 @@ sha2 = "0.10"
 # From crates.io. No dependencies of its own, so it adds no second copy of
 # eindir-core, dlpk or rgmin; its build script compiles its C kernels with cc.
 rgpot-pair = "=3.8.0"
-
-[[test]]
-name = "lineb"
-required-features = ["lineb-oracle"]
 
 [[bench]]
 name = "band_scaling"

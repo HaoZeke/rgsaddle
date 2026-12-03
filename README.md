@@ -32,15 +32,9 @@ The [Python](#python) section below installs the Python package.
 The [C interface guide](https://omnipotentrpc.github.io/rgsaddle/howto/c-abi.html) covers the C library.
 A meson project takes the C and C++ headers from the top-level `meson.build`, as a wrap subproject or through `rgsaddle-headers.pc`; the [meson guide](https://omnipotentrpc.github.io/rgsaddle/howto/meson.html) has the wrap file.
 
-### Fixed-energy instantons
+### Migrating from 0.8
 
-For the LI-NEB API in this checkout, a Rust application can depend on
-the local source with `cargo add rgsaddle --path /path/to/rgsaddle`.
-Python users can run `python -m pip install .` from this checkout and
-verify the binding with `python -c "from rgsaddle import lineb_solve"`.
-The [LI-NEB guide](docs/orgmode/howto/lineb.org) gives the Rust, Python
-and C interfaces, a runnable barrier example, and the force-count and
-stationarity diagnostics for a rate calculation.
+Fixed-energy tunneling paths, imaginary-time orbits and harmonic quantum rates move to `rginstanton`. Use its Rust crate, Python module and C header for those operations. Saddle searches and minimum-energy paths stay in `rgsaddle`. C and Fortran callers must rebuild against the 0.9 headers or module for ABI major 2.
 
 ## Example
 

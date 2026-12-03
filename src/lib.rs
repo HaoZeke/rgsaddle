@@ -15,10 +15,6 @@
 //! Image blocks are stored by image index after every rank finishes,
 //! so the band does not depend on which block finished first.
 //!
-//! [`lineb::LinebSession`] minimizes the fixed-energy tunneling action
-//! of Ásgeirsson, Arnaldsson and Jónsson, J. Chem. Phys. 148, 102334
-//! (2018), doi:10.1063/1.5007180, and [`lineb::hqtst_rate`] turns the
-//! resulting instanton into a harmonic quantum TST rate.
 //! [`landscape::LandscapeSession`] builds a pathway map by pushing a
 //! certified saddle along each unstable eigenvector and following
 //! index-(k-1) minimum-mode dynamics down to minima.
@@ -91,8 +87,6 @@ pub mod indexk;
 pub mod json;
 #[cfg(feature = "lammps")]
 pub mod lammps;
-pub mod line_neb;
-pub mod lineb;
 pub mod mass_metric;
 pub mod minmode;
 pub mod nichols;
@@ -131,7 +125,7 @@ pub mod spline;
 mod sqnm;
 pub mod stats;
 pub use arc_path::{
-    ArcPath, FixedEnergyTrajectory, PathFrame, PathGeometry, TrajectoryPoint, arc_at_time,
+    ArcPath, PathFrame, PathGeometry,
 };
 pub use art::{
     ArtBatch, ArtConfig, ArtDuplicate, ArtForceCall, ArtOutcome, ArtPhase, ArtReport,
@@ -188,22 +182,6 @@ pub use indexk::{
 pub use lammps::{
     LammpsHyperplaneSampler, LammpsSamplerConfig, LammpsSystem, LammpsThermodynamicReference,
     LammpsThermostatKind, LammpsThermostatRecord,
-};
-pub use line_neb::{
-    EndpointBelowEnergy, FixedEnergySeed, LineNebConfig, LineNebEndpointViolation, LineNebReport,
-    LineNebSession, LineNebStatus, fixed_energy_action, fixed_energy_action_force,
-    fixed_energy_mep_seed,
-};
-pub use lineb::{
-    Continuation, HqtstRate, LinebCalls, LinebConfig, LinebPath, LinebRateOrbit, LinebReport,
-    LinebSession, LinebStatus, LinebTurning, Masses, continue_from_mep,
-    continue_from_mep_with_observer, continue_from_path_with_observer, hqtst_rate,
-    hqtst_rate_with_orbit,
-};
-#[cfg(any(test, feature = "lineb-interpolated-hessian"))]
-pub use lineb::{
-    cartesian_image_hessian, hqtst_rate_from_image_hessians, hqtst_rate_interpolated_hessian,
-    hqtst_rate_interpolated_hessian_observed, hqtst_rate_interpolated_hessian_with_step,
 };
 pub use mass_metric::{MassMetric, MetricCovector, MetricPoint, MetricTangent};
 pub use mass_weighted::{FixedCell, MassWeighted, mass_weighted_rigid_translations};

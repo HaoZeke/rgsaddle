@@ -34,7 +34,7 @@ use crate::spring::SpringKind;
 use crate::tangent::TangentKind;
 
 /// The RGSADDLE ABI MAJOR.
-pub const RGSADDLE_ABI_MAJOR: u32 = 1;
+pub const RGSADDLE_ABI_MAJOR: u32 = 2;
 /// The RGSADDLE ABI MINOR.
 pub const RGSADDLE_ABI_MINOR: u32 = 75;
 
@@ -2875,8 +2875,6 @@ mod path_seed;
 pub use path_seed::*;
 mod indexk;
 pub use indexk::*;
-mod lineb;
-pub use lineb::*;
 mod landscape;
 pub use landscape::*;
 mod pafi_ohtst;
@@ -2918,23 +2916,6 @@ mod lengths {
         let fits = i64::try_from(doubles).unwrap();
         assert_eq!(f64_len(&[fits]), Some(doubles));
         assert_eq!(f64_len(&[fits + 1]), None);
-    }
-}
-
-#[cfg(test)]
-mod strict_endpoint_status {
-    use super::{RGSADDLE_INVALID_PARAMETER, status_of};
-    use crate::line_neb::LineNebEndpointViolation;
-
-    #[test]
-    fn a_strict_endpoint_maps_to_invalid_parameter() {
-        let err = LineNebEndpointViolation {
-            endpoint: "last",
-            energy_difference: -0.25,
-            step: 3,
-        }
-        .to_error();
-        assert_eq!(status_of(&err), RGSADDLE_INVALID_PARAMETER);
     }
 }
 

@@ -50,12 +50,6 @@ fn active_features() -> Vec<&'static str> {
     if cfg!(feature = "faer") {
         features.push("faer");
     }
-    if cfg!(feature = "lineb-oracle") {
-        features.push("lineb-oracle");
-    }
-    if cfg!(feature = "lineb-interpolated-hessian") {
-        features.push("lineb-interpolated-hessian");
-    }
     if cfg!(feature = "pafi-repro") {
         features.push("pafi-repro");
     }
