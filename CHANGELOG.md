@@ -7,6 +7,12 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## Unreleased
 
+## [0.9.0] - 2026-12-03
+
+### Added
+
+- The Rust mass metric supports row-wise coordinate and force conversions. `lanczos_spectrum` computes a spectrum from a symmetric operator.
+
 ### Breaking
 
 - Fixed-energy LI-NEB, imaginary-time trajectories, and harmonic quantum rates move to `rginstanton`. Replace imports of `rgsaddle::lineb` or `rgsaddle::line_neb` with the corresponding `rginstanton` modules. Use `rginstanton` for Python and its separate header and library for C. Rebuild saddle clients against C ABI 2.75.
