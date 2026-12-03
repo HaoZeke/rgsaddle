@@ -2049,7 +2049,7 @@ typedef struct {
   uint64_t evaluations;
 } rgsaddle_stencil_report_t;
 
-/** Diagnostic for the calling thread. Copy before the next stencil or LI-NEB call. */
+/** Diagnostic for the calling thread. Copy before the next stencil call. */
 const char *rgsaddle_last_error(void);
 
 rgsaddle_stencil_config_t *rgsaddle_stencil_config_new(int32_t preset);

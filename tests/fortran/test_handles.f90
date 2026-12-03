@@ -190,7 +190,7 @@ contains
     type(rgsaddle_surface_request_t), target :: req
     real(c_double) :: energy
     integer(c_int) :: status
-    req%version%major = 1_c_int32_t
+    req%version%major = RGSADDLE_ABI_MAJOR
     req%version%minor = 44_c_int32_t
     req%flags = RGSADDLE_REQ_ONE_IMAGE
     req%n_images = 4_c_int64_t

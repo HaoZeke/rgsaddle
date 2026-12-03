@@ -62,7 +62,7 @@ int main(int argc, char** argv) {
             std::fprintf(stderr, "Landscape constructor accepted an older minor\n");
             return 11;
         } catch (std::runtime_error const& err) {
-            if (std::string(err.what()).find("1.69") == std::string::npos) {
+            if (std::string(err.what()).find("2.69") == std::string::npos) {
                 std::fprintf(stderr, "unexpected guard error: %s\n", err.what());
                 return 12;
             }

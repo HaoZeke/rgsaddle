@@ -139,12 +139,12 @@ fn cxx_landscape_guard_matches_the_symbol_minor() {
     );
     assert!(String::from_utf8_lossy(&run.stdout).contains("RGSADDLE_LANDSCAPE_GUARD_OK"));
 
-    // Also verify that rgsaddle::Landscape refuses a library reporting ABI 1.65.
+    // Also verify that rgsaddle::Landscape refuses a library reporting ABI 2.65.
     std::fs::write(
         &mock_c,
-        "#include <stdint.h>\ntypedef struct { uint32_t major; uint32_t minor; } v_t;\nint32_t rgsaddle_abi_stamp(v_t *out) { if (!out) return -1; out->major = 1u; out->minor = 65u; return 0; }\n",
+        "#include <stdint.h>\ntypedef struct { uint32_t major; uint32_t minor; } v_t;\nint32_t rgsaddle_abi_stamp(v_t *out) { if (!out) return -1; out->major = 2u; out->minor = 65u; return 0; }\n",
     )
-    .expect("write mock ABI 1.65 C shim");
+    .expect("write mock ABI 2.65 C shim");
     let mock_build = Command::new(&cc)
         .arg("-shared")
         .arg("-fPIC")
@@ -152,7 +152,7 @@ fn cxx_landscape_guard_matches_the_symbol_minor() {
         .arg("-o")
         .arg(&mock_so)
         .output()
-        .expect("compile mock ABI 1.65 shim");
+        .expect("compile mock ABI 2.65 shim");
     assert!(
         mock_build.status.success(),
         "mock shim compile failed: {}",

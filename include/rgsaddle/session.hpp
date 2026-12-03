@@ -213,7 +213,7 @@ public:
          std::int64_t n_atoms, double const* positions)
         : n_images_(n_images), n_atoms_(n_atoms) {
         if (!abi_compatible()) {
-            throw std::runtime_error("rgsaddle ABI 1.15 or later is required");
+            throw std::runtime_error("rgsaddle ABI 2.15 or later is required");
         }
         handle_ = rgsaddle_band_create(&config, n_images, n_atoms, positions);
         if (handle_ == nullptr) {
@@ -357,7 +357,7 @@ public:
             double const* position, double const* mode)
         : n_atoms_(n_atoms) {
         if (!abi_compatible()) {
-            throw std::runtime_error("rgsaddle ABI 1.15 or later is required");
+            throw std::runtime_error("rgsaddle ABI 2.15 or later is required");
         }
         handle_ = rgsaddle_minmode_create(&config, n_atoms, position, mode);
         if (handle_ == nullptr) {
@@ -469,7 +469,7 @@ public:
         double const* saddle, double const* masses, double const* mode)
         : n_atoms_(n_atoms) {
         if (!abi_compatible()) {
-            throw std::runtime_error("rgsaddle ABI 1.15 or later is required");
+            throw std::runtime_error("rgsaddle ABI 2.15 or later is required");
         }
         handle_ = rgsaddle_irc_create(&config, n_atoms, saddle, masses, mode);
         if (handle_ == nullptr) {
@@ -580,7 +580,7 @@ public:
            double const* positions)
         : n_images_(n_images), n_atoms_(n_atoms) {
         if (!abi_compatible()) {
-            throw std::runtime_error("rgsaddle ABI 1.15 or later is required");
+            throw std::runtime_error("rgsaddle ABI 2.15 or later is required");
         }
         handle_ = rgsaddle_ocineb_create(&band, &minmode, &config, n_images, n_atoms, positions);
         if (handle_ == nullptr) {
@@ -655,7 +655,7 @@ public:
            double const* position, double const* modes)
         : n_atoms_(n_atoms), k_(config.index) {
         if (!abi_compatible()) {
-            throw std::runtime_error("rgsaddle ABI 1.15 or later is required");
+            throw std::runtime_error("rgsaddle ABI 2.15 or later is required");
         }
         handle_ = rgsaddle_indexk_create(&config, n_atoms, position, modes);
         if (handle_ == nullptr) {
@@ -743,7 +743,7 @@ public:
                   double const* product)
         : n_atoms_(n_atoms) {
         if (!abi_at_least(growing_string_abi_minor)) {
-            throw std::runtime_error("rgsaddle ABI 1.44 or later is required");
+            throw std::runtime_error("rgsaddle ABI 2.44 or later is required");
         }
         handle_ = rgsaddle_growing_string_create(&config, n_atoms, reactant, product);
         if (handle_ == nullptr) {
@@ -852,7 +852,7 @@ public:
               double const* position, double const* modes, std::int32_t k)
         : n_atoms_(n_atoms) {
         if (!abi_has_landscape()) {
-            throw std::runtime_error("rgsaddle ABI 1.69 or later is required");
+            throw std::runtime_error("rgsaddle ABI 2.69 or later is required");
         }
         handle_ = rgsaddle_landscape_create(&config, n_atoms, position, modes, k);
         if (handle_ == nullptr) {
