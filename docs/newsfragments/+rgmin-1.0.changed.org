@@ -1,0 +1,1 @@
+rgsaddle requires rgmin 1.0, so a build that also depends on rgmin 1.0 shares one copy of its types.
