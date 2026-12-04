@@ -5,6 +5,20 @@ All notable changes to rgsaddle since 0.3.2 are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.0] - 2026-12-04
+
+### Added
+
+- `dimer_rotational_force`, `dimer_trial_angle`, and `dimer_modified_newton_step` are the single-step dimer primitives. The rotational force is the two-gradient difference, with an optional diagonal variance and an optional basis. The trial angle is `0.5*atan2(0.5*norm, abs(C))`. A zero norm returns zero for every finite curvature. The modified Newton step takes one force-Fourier angle in the caller's L-BFGS plane. A zero in-plane force has trial angle zero for every finite curvature, so it is stationary when the angle tolerance is above zero. A tolerance of zero or a finite negative tolerance leaves that result non-finite. NaN and negative infinity are invalid. The C ABI, minor 75, exports `rgsaddle_dimer_rotational_force`, `rgsaddle_dimer_trial_angle`, and `rgsaddle_dimer_modified_newton_step`.
+
+### Developer
+
+- `cog bump` on `main` writes every copy of the release version from `Cargo.toml`, collects the fragments, renders `CHANGELOG.md` from `docs/orgmode/changelog.org` and rebuilds the language model index; the docs workflow fails when a copy or `CHANGELOG.md` drifts.
+
+### Changed
+
+- rgsaddle requires rgmin 1.0, so a build that also depends on rgmin 1.0 shares one copy of its types.
+
 * Unreleased
 
 ### Breaking
