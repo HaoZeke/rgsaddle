@@ -67,7 +67,10 @@ SECTIONS: list[tuple[str, list[tuple[str, str]]]] = [
                 "howto/neb-optimizer.org",
                 "Drive an ASE NEB band with NEBOptimizer, the ODE12r step and the fixed step",
             ),
-            ("howto/migrate.org", "Migrating NEB, dimer, and Sella workflows from ASE or eOn"),
+            (
+                "howto/migrate.org",
+                "Migrating from rgsaddle 0.8 instanton APIs to rginstanton, and from ASE or eOn NEB and dimer calls",
+            ),
             ("howto/stencil.org", "Unified point stencil builder across Rust, C, C++, and Python"),
             ("howto/formal.org", "Lean 4 formal proofs and MPFR differential verification"),
         ],
