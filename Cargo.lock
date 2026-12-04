@@ -1876,9 +1876,9 @@ checksum = "d6f6ff9a378485b298a5286656da665ba74413d36db0979633275d2e708145d4"
 
 [[package]]
 name = "rgmin"
-version = "0.9.1"
+version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "32495524176ebf15af3917c177a3c3a31fda70f50294e75ae2d568777b6f3e2c"
+checksum = "e1a01b608467c327151b8baa8128c1450a7a3103f59068519c377327459a0fee"
 dependencies = [
  "dlpk",
  "eindir-core",
