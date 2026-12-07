@@ -16,12 +16,21 @@ extensions = [
     "sphinx_copybutton",
     "sphinx_design",
 ]
+try:
+    import sphinx_sitemap  # noqa: F401
+
+    extensions.append("sphinx_sitemap")
+except ImportError:
+    pass
 
 templates_path = ["_templates"]
 exclude_patterns: list[str] = []
 
 html_theme = "shibuya"
 html_static_path = ["_static"]
+html_baseurl = "https://omnipotentrpc.github.io/rgsaddle/"
+sitemap_url_scheme = "{link}"
+html_extra_path = ["robots.txt", "../../llms.txt", "../../llms-full.txt"]
 html_favicon = "_static/favicon.svg"
 html_logo = "_static/mark.svg"
 html_title = "rgsaddle"
